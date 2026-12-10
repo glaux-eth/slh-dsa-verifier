@@ -79,7 +79,7 @@ def keccak256(data):
     return None
 
 
-def check_artifact(out, lock):
+def check_artifact(out, lock, require_keccak):
     artifact = read_json(out / "GlauxSlhVerifier.sol/GlauxSlhVerifier.json")
     hashes_checked = True
     for field, kind in (("deployedBytecode", "runtime"), ("bytecode", "initcode")):
@@ -93,13 +93,19 @@ def check_artifact(out, lock):
     print(f"Verified bytecode lengths in {out}.")
     if hashes_checked:
         print("Verified runtime and initcode Keccak-256 hashes.")
+    elif require_keccak:
+        raise ValueError("no Keccak-256 provider (cast, eth-utils or PyCryptodome); cannot verify bytecode hashes")
     else:
         print("Keccak-256 check unavailable. The Foundry parity test checks both hashes.", file=sys.stderr)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, help="require and check artifacts in this directory")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="require and check artifacts in this directory, including both Keccak-256 hashes",
+    )
     args = parser.parse_args()
 
     try:
@@ -112,7 +118,8 @@ def main():
 
         out = args.out if args.out is not None else ROOT / "out"
         if args.out is not None or out.exists():
-            check_artifact(out, lock)
+            # An explicit --out is a strict request: missing Keccak support fails instead of skipping.
+            check_artifact(out, lock, require_keccak=args.out is not None)
         else:
             print("No out/ directory. Skipped artifact checks.")
     except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:

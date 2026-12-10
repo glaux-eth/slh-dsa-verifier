@@ -60,4 +60,6 @@ jobs:
           forge test --offline --out out-osaka --cache-path cache/osaka
 
       - name: Check upstream parity
-        run: python3 scripts/check_parity.py --out out
+        run: |
+          python3 scripts/check_parity.py --out out
+          python3 scripts/check_parity.py --out out-osaka

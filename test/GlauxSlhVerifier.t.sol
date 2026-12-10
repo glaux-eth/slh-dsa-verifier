@@ -125,6 +125,17 @@ contract GlauxSlhVerifierTest is Test {
         assertEq(keccak256(initcode), 0x5dd33a37df505e72331e54c5802107c09b5c865840d23e89fcf3ec75cd8b228c);
     }
 
+    // CLZ (EIP-7939, opcode 0x1e) is valid only from Osaka. The probe proves which fork executes the tests.
+    function test_executionHardfork() public {
+        bool expectOsaka = keccak256(bytes(vm.envOr("FOUNDRY_CONFIG", string("")))) == keccak256("foundry.osaka.toml");
+        address probe = address(0xC1A2);
+        // PUSH1 1, CLZ, PUSH0, MSTORE, PUSH1 32, PUSH0, RETURN
+        vm.etch(probe, hex"60011e5f5260205ff3");
+        (bool success, bytes memory result) = probe.staticcall("");
+        assertEq(success, expectOsaka, "execution hardfork");
+        if (success) assertEq(abi.decode(result, (uint256)), 255);
+    }
+
     function test_gasMeasurements() public {
         string memory json = _readGroup(PURE_FILE);
         Vector memory valid = _readVector(json, _vectorPath(MAX_CONTEXT_VECTOR));
