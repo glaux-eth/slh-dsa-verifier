@@ -1,0 +1,9 @@
+The verifier in src/GlauxSlhVerifier.sol comes from glaux-eth/glaux at
+commit 90db430 and is distributed under the MIT license. See LICENSE.
+
+The ACVP test vectors come from the NIST ACVP-Server sample data and are
+in the public domain in the United States. See test/vectors/acvp/MANIFEST.json
+for their source and digests.
+
+The Foundry tests use Forge Standard Library. Its MIT and Apache 2.0
+license texts are included in lib/forge-std/.

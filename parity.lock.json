@@ -1,0 +1,35 @@
+{
+  "upstream_repo": "glaux-eth/glaux",
+  "upstream_commit": "90db430",
+  "source_path": "src/GlauxSlhVerifier.sol",
+  "source_sha256": "671e2814d75c0f1e943a1473a84f9bd9f3cb60e45e8cb1db9849b1ea24cba357",
+  "compiler": {
+    "solc": "0.8.28+commit.7893614a",
+    "via_ir": false,
+    "evm_version": "prague",
+    "optimizer": true,
+    "optimizer_runs": 10000,
+    "bytecode_hash": "none"
+  },
+  "runtime_bytes": 2058,
+  "initcode_bytes": 2086,
+  "runtime_keccak": "0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039",
+  "initcode_keccak": "0x5dd33a37df505e72331e54c5802107c09b5c865840d23e89fcf3ec75cd8b228c",
+  "testnet_deployments": {
+    "arbitrum-sepolia": {
+      "chain_id": 421614,
+      "address": "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9",
+      "canonical": false
+    },
+    "base-sepolia": {
+      "chain_id": 84532,
+      "address": "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9",
+      "canonical": false
+    },
+    "ethereum-sepolia": {
+      "chain_id": 11155111,
+      "address": "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9",
+      "canonical": false
+    }
+  }
+}

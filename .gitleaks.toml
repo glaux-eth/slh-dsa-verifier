@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public NIST ACVP JSON fixtures"
+paths = ['^test/vectors/acvp/[^/]+\.json$']
