@@ -1,6 +1,6 @@
 # SLH-DSA verifier
 
-`GlauxSlhVerifier` verifies Pure SLH-DSA-SHA2-128s signatures on the EVM. It is a standalone Foundry package with zero runtime dependencies. The source and bytecode match [Glaux at `90db430`](https://github.com/glaux-eth/glaux/tree/90db430). See the [Ethereum Research discussion](https://ethresear.ch/t/26347) for background.
+`GlauxSlhVerifier` verifies Pure SLH-DSA-SHA2-128s signatures on the EVM. The standalone Foundry package uses only the EVM SHA-256 precompile at runtime. The verifier is unaudited. See the [Ethereum Research discussion](https://ethresear.ch/t/26347) for background.
 
 ## Install
 
@@ -46,6 +46,19 @@ Pass the raw message and its signing context. Use an empty context when the sign
 | Storage | 0 slots |
 | Precompiles | SHA-256 (`0x02`) only |
 
+## Audit Scope
+
+The [focused audit scope](AUDIT_SCOPE.md) covers a 2,058 B runtime with zero storage slots and only the SHA-256 precompile (`0x02`). It covers 120 SLOC in `GlauxSlhVerifier.sol` and 7 SLOC in `ISlhDsaVerifier.sol`.
+
+## Cross-Ecosystem Integration Examples
+
+See the [integration examples](examples/README.md) for a Safe contract signer, an EIP-7702 rescue delegate, an ERC-7579-style validator, and a native-precompile caller with a Solidity fallback.
+
+## Related projects
+
+- [`glaux-eth/fips205-evm-bench`](https://github.com/glaux-eth/fips205-evm-bench) provides conformance and transport benchmarks.
+- [`glaux-eth/glaux`](https://github.com/glaux-eth/glaux) is the reference smart account. Its `v0.6.0` source at [`d7dfcb46`](https://github.com/glaux-eth/glaux/tree/d7dfcb46) contains a byte-identical `GlauxSlhVerifier.sol` with SHA-256 `671e2814d75c0f1e943a1473a84f9bd9f3cb60e45e8cb1db9849b1ea24cba357`. It matches the original extraction from [`90db430`](https://github.com/glaux-eth/glaux/tree/90db430).
+
 ## Testnet deployments
 
 The deterministic address `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` is recorded on the following testnets. Each deployment is for testing only (`canonical: false`). The verifier is unaudited. Do not use it for real funds.
@@ -73,5 +86,9 @@ python3 scripts/check_parity.py --out out-osaka
 Both profiles compile for Prague. The Osaka profile executes the tests under Osaka. [`parity.lock.json`](parity.lock.json) records the source digest, compiler settings, bytecode sizes, and bytecode hashes. The Python check uses Foundry's `cast`, `eth-utils`, or PyCryptodome for Keccak-256, and with `--out` it fails if none is available. The Solidity tests check both bytecode hashes using the EVM and assert which hardfork executes them.
 
 Report vulnerabilities through [GitHub Security Advisories](https://github.com/glaux-eth/slh-dsa-verifier/security/advisories/new) or email `glaux-eth@protonmail.com`. See [SECURITY.md](SECURITY.md).
+
+## Attribution
+
+Author: Samuele Martinalli ([@bernalli](https://github.com/bernalli))
 
 Released under the [MIT license](LICENSE). See [NOTICE](NOTICE) for source and test data attribution.
