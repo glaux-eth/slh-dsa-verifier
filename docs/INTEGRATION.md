@@ -1,0 +1,130 @@
+# Developer integration guide
+
+`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. Use them for testing and keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Lot A audit request](../AUDIT_REQUEST.md)
+
+## Install and deploy
+
+Run this in your Foundry project.
+
+```sh
+forge install glaux-eth/slh-dsa-verifier@v0.1.0
+```
+
+Add this line to your project's `remappings.txt` and use Solidity `0.8.28`.
+
+```text
+slh-dsa-verifier/=lib/slh-dsa-verifier/src/
+```
+
+Deploy `GlauxSlhVerifier` with no constructor arguments or use a deployment whose runtime matches the parity lock. To reproduce the locked artifact, compile the verifier with Solidity `0.8.28+commit.7893614a`, the `prague` EVM target, the optimizer enabled with `10,000` runs, `via_ir = false`, and `bytecode_hash = "none"`. On an L2 or custom EVM, confirm support for the locked runtime and the standard SHA-256 precompile at `0x02`. [Verifier source](../src/GlauxSlhVerifier.sol) · [Build settings](../foundry.toml) · [Parity lock](../parity.lock.json)
+
+## ABI and signing inputs
+
+```solidity
+function verifyPure(bytes calldata pk, bytes calldata ctx, bytes calldata m, bytes calldata sig)
+    external
+    view
+    returns (bool);
+```
+
+The wire format is selector `0x3187b2d4` followed by the standard Solidity ABI encoding of four dynamic `bytes` values in the order shown. Use `abi.encodeCall(ISlhDsaVerifier.verifyPure, (pk, ctx, m, sig))` for a low-level call. [Interface](../src/ISlhDsaVerifier.sol#L5-L15)
+
+| Argument | Size | What to pass |
+| --- | ---: | --- |
+| `pk` | 32 B | Raw `PK.seed` followed by `PK.root`, 16 B each |
+| `ctx` | 0–255 B | The exact context bytes supplied to the Pure signer. Use `0x` for an empty context. |
+| `m` | Arbitrary | The exact message bytes supplied to the Pure signer, including an empty message if applicable |
+| `sig` | 7,856 B | Raw `SLH-DSA-SHA2-128s` signature bytes |
+
+The verifier constructs `0x00 || uint8(ctx.length) || ctx || m` internally. Pass `ctx` and `m` separately and select Pure mode in the signer. If the wallet signs an application-defined digest, pass its raw bytes as `m` and apply the same digest construction on both sides. The verifier checks the signature against the supplied key. The wallet must select the authorized key and bind the signed message to the intended action and replay policy. [Pure entry point](../src/GlauxSlhVerifier.sol#L13-L30) · [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205)
+
+The verifier is `STATICCALL`-safe. A successful call returns a canonical ABI `bool`, encoded as exactly 32 bytes containing `0` or `1`. With sufficient gas and a functioning SHA-256 precompile, an ABI-decoded signature mismatch or invalid key, context, or signature length returns `false` without reverting. Malformed ABI data, SHA-256 call failure, or insufficient gas can cause a revert. Treat any failed call or malformed return as a failed verification. [Core tests](../test/GlauxSlhVerifier.t.sol#L55-L116)
+
+### Call from Solidity
+
+Deploy this caller with the verifier address. It checks the deployed runtime against the lock and accepts only a successful call returning exactly one word equal to `1`.
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity =0.8.28;
+
+import {ISlhDsaVerifier} from "slh-dsa-verifier/ISlhDsaVerifier.sol";
+
+contract SlhVerificationCaller {
+    bytes32 private constant VERIFIER_CODEHASH =
+        0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039;
+    address public immutable verifier;
+
+    constructor(address verifier_) {
+        require(verifier_.codehash == VERIFIER_CODEHASH, "unexpected verifier runtime");
+        verifier = verifier_;
+    }
+
+    function verify(bytes calldata pk, bytes calldata ctx, bytes calldata m, bytes calldata sig)
+        external
+        view
+        returns (bool)
+    {
+        (bool success, bytes memory result) = verifier.staticcall(
+            abi.encodeCall(ISlhDsaVerifier.verifyPure, (pk, ctx, m, sig))
+        );
+        return success && result.length == 32 && abi.decode(result, (uint256)) == 1;
+    }
+}
+```
+
+### Call from a wallet or tool
+
+Set `SLH_VERIFIER` to the verified address on your RPC network and pass the binary inputs as `0x`-prefixed hex. The example uses an empty signing context.
+
+```sh
+cast call "$SLH_VERIFIER" 'verifyPure(bytes,bytes,bytes,bytes)(bool)' \
+  "$SLH_PUBLIC_KEY" 0x "$SLH_MESSAGE" "$SLH_SIGNATURE" --rpc-url "$SLH_RPC_URL"
+```
+
+## Calldata and gas
+
+The benchmark uses `openssl-message-32`, a 32-byte message with an empty context. The Solidity figures are identical on Prague and Osaka. For the standard ABI call, the total is `8,164 + pad32(ctx.length) + pad32(m.length)` bytes, where `pad32(n) = 32 * ceil(n / 32)`. This includes the selector, offsets, length words, and padding. [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/2115efa1145e82d02e42d5eac705a3a857acb183/reports/reproduction.md) · [Raw gas data](https://github.com/glaux-eth/fips205-evm-bench/blob/2115efa1145e82d02e42d5eac705a3a857acb183/reports/gas.csv)
+
+| Solidity `verifyPure` metric | Value | Measurement boundary |
+| --- | ---: | --- |
+| ABI calldata | 8,196 B | 295 zero bytes and 7,901 nonzero bytes |
+| Verifier-frame gas | 826,860 | Measured inside the verifier `STATICCALL` frame. Add outer call and account execution costs for your integration. |
+| EIP-7623 standalone calldata floor | 339,990 gas | `21,000 + 10 * T`, where `T = zero_bytes + 4 * nonzero_bytes` |
+| Standalone transaction estimate | ~975,456 gas | `21,000 + max(4 * T + execution_gas, 10 * T)`. Execution determines the total for this fixture. |
+
+Estimate gas against the actual signed payload and the full account transaction. The EIP-7623 floor applies to the outer transaction's complete calldata. Include any separate data fee charged by the target L2. [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) · [Example L2 fee model](https://docs.optimism.io/op-stack/transactions/fees)
+
+**ERC-4337 canonical mempool.** ERC-7562 `LIM-060` requires `verificationGasLimit` to be strictly below `500,000`. The Solidity verifier frame alone exceeds that cap. `LIM-010` also limits the entire ABI-encoded packed UserOperation to `8,192` bytes. A `PackedUserOperation` carrying the raw 7,856-byte signature already occupies 8,320 bytes when encoded as a single ABI argument, even with empty `initCode`, `callData`, and `paymasterAndData`. Use a native transaction path outside ERC-4337 validation, such as a relayer calling an account entry point in a regular transaction, or use a chain-supported native precompile as the verification path where the bundler accepts it and the full operation meets both limits. A native precompile reduces verification gas. Meeting the size cap also requires a different signature transport. Any path that can fall back to the Solidity verifier needs a budget outside the canonical validation cap. [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337) · [ERC-7562 limitations](https://eips.ethereum.org/EIPS/eip-7562#limitations)
+
+## Integration examples
+
+### Safe contract signer
+
+1. Deploy `SafeSlhSignerExample(verifier, publicKey)`, where `publicKey` is the 32-byte SLH-DSA key. Register the signer contract address as a Safe owner and use the Safe version's contract-signature flow.
+2. Pure-sign the 32-byte digest that the Safe will pass to the signer, with the ASCII context `safe-slh-example-v1`. The `isValidSignature(bytes32,bytes)` overload uses the digest as supplied and returns `0x1626ba7e` on success. The legacy `isValidSignature(bytes,bytes)` overload applies `keccak256(data)` to the Safe-provided preimage and returns `0x20c13b0b` on success. Both return `0xffffffff` for a signature mismatch. [Signer overloads](../examples/SafeSlhSignerExample.sol#L11-L28)
+3. Use a Safe contract-signature entry with `r` set to the padded signer contract address, `s` set to the offset of the dynamic payload, and `v = 0`. The dynamic part is a 32-byte signature length followed by the raw SLH-DSA signature. Sort the entries by signer address and calculate the offset from the start of the combined signatures. [Safe contract signatures](https://docs.safe.global/advanced/smart-account-signatures#contract-signature-eip-1271) · [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271)
+
+The Safe enforces its own threshold and execution policy. To make control post-quantum, retire classical owner authority at the Safe level, including any threshold, module, or recovery path that could still authorize execution or restore classical control. The tests exercise each overload directly. Test the full transaction and message-signature flows with your deployed Safe version, including owner routing through `CompatibilityFallbackHandler` if you use it. [Safe fixture](../test/IntegrationExamples.t.sol#L55-L76) · [Safe fallback handler](https://github.com/safe-fndn/safe-smart-account/blob/main/contracts/handler/CompatibilityFallbackHandler.sol)
+
+### EIP-7702 rescue delegate
+
+1. Deploy `Eip7702SlhDelegateExample(verifier, publicKey, account)` for the specific EOA. Have that EOA authorize delegation to the implementation on the target chain. A relayer calls `sweep(address payable recipient, bytes signature)` on the delegated EOA address. [Delegate setup and entry point](../examples/Eip7702SlhDelegateExample.sol#L22-L40) · [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702)
+2. Pure-sign the raw 32-byte `keccak256(abi.encode(chainId, account, recipient))` with the ASCII context `eip7702-rescue-example-v1`. `rescueDigest(recipient)` computes this digest. The delegate checks the execution address, rejects the zero address and the account itself as recipients, and verifies the signature against the immutable key. [Digest and verification](../examples/Eip7702SlhDelegateExample.sol#L28-L48)
+3. The delegate records a one-time flag in the delegated account's storage before sending its full native-currency balance. A failed transfer reverts the flag write. The fixture checks recipient and chain binding, a successful sweep, and rejection on replay. [Sweep](../examples/Eip7702SlhDelegateExample.sol#L49-L54) · [Rescue fixture](../test/IntegrationExamples.t.sol#L78-L126)
+
+EIP-7702 leaves the EOA's `secp256k1` authority active. The original key can still send transactions and change or clear the delegation. Permanent revocation requires a protocol mechanism such as the proposed EIP-7851 on a chain that activates it. Use this example as a one-time rescue route. [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) · [EIP-7851](https://eips.ethereum.org/EIPS/eip-7851)
+
+### ERC-7579 validator hooks
+
+1. Deploy `Erc7579SlhValidatorExample(verifier, publicKey, account)` for one host account. Route calls from that account. The snippet exposes validation hooks. Integrate the host's module lifecycle, validator routing, and authorization policy before installing a validator. [Validator setup](../examples/Erc7579SlhValidatorExample.sol#L20-L28) · [ERC-7579](https://eips.ethereum.org/EIPS/eip-7579)
+2. For `validateUserOp`, Pure-sign the EntryPoint's exact 32-byte UserOp hash with `erc7579-userop-example-v1` and put the raw signature in `userOp.signature`. The hook requires both `msg.sender` and `userOp.sender` to match the pinned account. It returns `0` on success and `1` on a caller, sender, or signature mismatch. Account for the canonical mempool limits above when choosing a transport. [UserOp hook](../examples/Erc7579SlhValidatorExample.sol#L30-L39)
+3. For `isValidSignatureWithSender`, Pure-sign the raw 32-byte `keccak256(abi.encode(chainId, account, sender, hash))` with `erc7579-signature-example-v1`. The host supplies the original ERC-1271 caller as `sender`. The hook accepts calls from the pinned account and returns `0x1626ba7e` on success or `0xffffffff` on a caller or signature mismatch. [ERC-1271 hook](../examples/Erc7579SlhValidatorExample.sol#L41-L53) · [Validator fixtures](../test/IntegrationExamples.t.sol#L129-L184)
+
+Post-quantum control requires retiring classical authority at the host level. Review every validator, executor, recovery, upgrade, and module-management path for the ability to authorize an action or re-enable a classical owner.
+
+### Native precompile with Solidity fallback
+
+1. Deploy `PrecompileFallbackExample(verifier, nativeTarget, nativeGasLimit)` with a trusted, active chain-specific target that implements the draft EIP-8538 SHA2-128s wire protocol. Use the chain's documented address and gas schedule. A zero target disables native calls. [Adapter setup](../examples/PrecompileFallbackExample.sol#L7-L16) · [EIP-8538 proposal](https://github.com/ethereum/EIPs/pull/12812/files)
+2. For an empty context, the adapter sends `pk || sig || m` with no selector, padding, or length words. That is `7,888 + m.length` bytes, or `7,920` bytes for a 32-byte message. A successful call returning exactly 32 bytes with word `1` accepts. Word `0` is a final rejection. Select Pure mode with an empty context on the signer and put any application domain binding in the signed message. [Native call and verdict handling](../examples/PrecompileFallbackExample.sol#L18-L31)
+3. A failed call, wrong return length, or word greater than `1` triggers the Solidity fallback. A nonempty context goes directly to Solidity with the original context and message. Budget for both the capped native attempt and the full Solidity call on this route. The fixtures emulate the native ABI with Solidity and check both fallback behavior and final rejection. Test the actual native target with positive and negative vectors on the intended chain before enabling it. [Fallback call](../examples/PrecompileFallbackExample.sol#L32-L34) · [Transport fixtures](../test/IntegrationExamples.t.sol#L186-L257)
