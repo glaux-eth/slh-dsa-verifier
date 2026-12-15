@@ -90,6 +90,34 @@ contract GlauxSlhVerifierTest is Test {
         assertFalse(_verify(v), "signature bit flip");
     }
 
+    function test_rejectsBitFlipsInForsHypertreeAndPublicKeyRoot() public view {
+        Vector memory v = _validVector();
+        assertTrue(_verify(v));
+
+        v.sig[16] ^= 0x01;
+        assertFalse(_verify(v), "FORS bit flip");
+        v.sig[16] ^= 0x01;
+        v.sig[2928] ^= 0x01;
+        assertFalse(_verify(v), "hypertree bit flip");
+        v.sig[2928] ^= 0x01;
+        v.sig[7855] ^= 0x01;
+        assertFalse(_verify(v), "last signature byte bit flip");
+        v.sig[7855] ^= 0x01;
+        v.pk[16] ^= 0x01;
+        assertFalse(_verify(v), "PK.root bit flip");
+    }
+
+    function testFuzz_rejectsSingleBitFlipsInSignatureAndKey(uint16 signatureBit, uint8 keyBit) public view {
+        Vector memory v = _validVector();
+        uint256 bit = bound(signatureBit, 0, v.sig.length * 8 - 1);
+        bytes1 mask = bytes1(uint8(2 ** (bit % 8)));
+        v.sig[bit / 8] ^= mask;
+        assertFalse(_verify(v), "signature bit flip");
+        v.sig[bit / 8] ^= mask;
+        v.pk[keyBit / 8] ^= bytes1(uint8(2 ** (keyBit % 8)));
+        assertFalse(_verify(v), "public key bit flip");
+    }
+
     function test_revertsOnSha256PrecompileFailure() public {
         Vector memory v = _validVector();
         assertTrue(_verify(v));

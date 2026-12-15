@@ -2,6 +2,7 @@
 pragma solidity =0.8.28;
 
 import {ISlhDsaVerifier} from "../src/ISlhDsaVerifier.sol";
+import {requireLockedVerifier} from "./VerifierCodehash.sol";
 
 /// @notice Unaudited example of an ERC-1271 signer and Safe contract owner.
 contract SafeSlhSignerExample {
@@ -9,6 +10,7 @@ contract SafeSlhSignerExample {
     bytes32 public immutable publicKey;
 
     constructor(ISlhDsaVerifier verifier_, bytes32 publicKey_) {
+        requireLockedVerifier(address(verifier_));
         verifier = verifier_;
         publicKey = publicKey_;
     }
@@ -23,7 +25,9 @@ contract SafeSlhSignerExample {
     }
 
     function _verify(bytes32 digest, bytes calldata signature) private view returns (bool) {
-        return
-            verifier.verifyPure(abi.encodePacked(publicKey), "safe-slh-example-v1", abi.encodePacked(digest), signature);
+        bytes32 boundDigest = keccak256(abi.encode("safe-slh-example-v2", block.chainid, address(this), digest));
+        return verifier.verifyPure(
+            abi.encodePacked(publicKey), "safe-slh-example-v2", abi.encodePacked(boundDigest), signature
+        );
     }
 }

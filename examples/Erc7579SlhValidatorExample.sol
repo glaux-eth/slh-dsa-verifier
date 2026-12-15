@@ -2,6 +2,7 @@
 pragma solidity =0.8.28;
 
 import {ISlhDsaVerifier} from "../src/ISlhDsaVerifier.sol";
+import {requireLockedVerifier} from "./VerifierCodehash.sol";
 
 /// @notice Unaudited ERC-7579-style validation hooks for a single account and signing key.
 contract Erc7579SlhValidatorExample {
@@ -22,6 +23,7 @@ contract Erc7579SlhValidatorExample {
     address public immutable account;
 
     constructor(ISlhDsaVerifier verifier_, bytes32 publicKey_, address account_) {
+        requireLockedVerifier(address(verifier_));
         verifier = verifier_;
         publicKey = publicKey_;
         account = account_;

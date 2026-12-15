@@ -1,6 +1,6 @@
 # Lot A audit request
 
-We are seeking an independent security audit of the standalone EVM verifier for Pure `SLH-DSA-SHA2-128s`. The review target is `glaux-eth/slh-dsa-verifier` release `v0.1.0` at commit [`6e7f3041a4d3f3f4678922d6614a0fb994044b42`](https://github.com/glaux-eth/slh-dsa-verifier/tree/6e7f3041a4d3f3f4678922d6614a0fb994044b42). The release is unaudited.
+We are seeking an independent security audit of the standalone EVM verifier for Pure `SLH-DSA-SHA2-128s`. The review target is the verifier in the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0) at commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The release is unaudited.
 
 ## Scope
 
@@ -14,7 +14,7 @@ We are seeking an independent security audit of the standalone EVM verifier for 
 
 The locked runtime is **2,058 B**, uses **0 storage slots**, and calls only the **SHA-256 precompile at `0x02`**. The build settings and artifact hashes are recorded in the parity lock. Key generation, signing, key custody, account authorization, and transaction transport are outside Lot A. [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
 
-The verifier sources, parity lock, and build configurations match the earlier commit named in the audit scope.
+Both verifier source SHA-256 values and the build configurations match the earlier parity baseline `282ea6d` and remain identical across subsequent documentation and integration example changes. The current parity lock records both source hashes and includes the ACVP manifest and derived integration fixture. [Pinned review target](AUDIT_SCOPE.md#pinned-review-target)
 
 ## Security properties to verify
 

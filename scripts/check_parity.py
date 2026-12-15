@@ -38,24 +38,28 @@ def check_profiles(compiler):
             check_equal(f"{filename}: {key}", profile.get(key), value)
 
 
-def check_vectors():
+def check_vectors(locked_hashes):
     manifest_path = VECTOR_DIR / "MANIFEST.json"
+    check_equal("ACVP manifest SHA-256", sha256(manifest_path), locked_hashes[manifest_path.name])
     entries = read_json(manifest_path)["files"]
-    expected = {entry["path"]: entry["sha256"] for entry in entries}
+    expected = {entry["path"]: entry["sha256"].removeprefix("0x") for entry in entries}
     if len(expected) != len(entries):
         raise ValueError("ACVP manifest has duplicate vector paths")
+    if expected.keys() & locked_hashes.keys():
+        raise ValueError("ACVP manifest and parity lock overlap")
+    expected.update(locked_hashes)
 
     files = {
         path.relative_to(VECTOR_DIR).as_posix(): path
-        for path in VECTOR_DIR.rglob("*.json")
-        if path.is_file() and path != manifest_path
+        for path in VECTOR_DIR.rglob("*")
+        if path.suffix in {".json", ".toml"} and path.is_file()
     }
     missing = expected.keys() - files.keys()
     unlisted = files.keys() - expected.keys()
     if missing or unlisted:
         raise ValueError(f"ACVP file set differs: missing {sorted(missing)}, unlisted {sorted(unlisted)}")
     for name, path in sorted(files.items()):
-        check_equal(f"ACVP {name} SHA-256", "0x" + sha256(path), expected[name])
+        check_equal(f"ACVP {name} SHA-256", sha256(path), expected[name])
     return len(files)
 
 
@@ -112,9 +116,11 @@ def main():
         lock = read_json(ROOT / "parity.lock.json")
         source = lock["source_path"]
         check_equal(f"{source} SHA-256", sha256(ROOT / source), lock["source_sha256"])
+        interface = "src/ISlhDsaVerifier.sol"
+        check_equal(f"{interface} SHA-256", sha256(ROOT / interface), lock["interface_sha256"])
         check_profiles(lock["compiler"])
-        count = check_vectors()
-        print(f"Verified source SHA-256, compiler settings, and {count} ACVP file hashes.")
+        count = check_vectors(lock["acvp_file_sha256"])
+        print(f"Verified verifier and interface SHA-256, compiler settings, and {count} ACVP file hashes.")
 
         out = args.out if args.out is not None else ROOT / "out"
         if args.out is not None or out.exists():
