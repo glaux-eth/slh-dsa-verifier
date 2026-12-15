@@ -3,6 +3,11 @@
   "upstream_commit": "90db430",
   "source_path": "src/GlauxSlhVerifier.sol",
   "source_sha256": "671e2814d75c0f1e943a1473a84f9bd9f3cb60e45e8cb1db9849b1ea24cba357",
+  "interface_sha256": "c1ed988f4bec2f718f8557534236c78e2b258fcfed2764e6950cc4b96386eac8",
+  "acvp_file_sha256": {
+    "MANIFEST.json": "55dfb958c92ed99bef6ba6b0a35859d27b0e0fc8bda7e6cd7d1b12193676b351",
+    "integration-derived.toml": "aea2c35c3aafc3bb44b51f0e94680f101fcc6a1da3eebfedc2a8caf42d5e3eb0"
+  },
   "compiler": {
     "solc": "0.8.28+commit.7893614a",
     "via_ir": false,

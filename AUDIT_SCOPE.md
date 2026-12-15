@@ -4,7 +4,7 @@ This scope defines the review target for [issue #1](https://github.com/glaux-eth
 
 ## Pinned review target
 
-The source and build configuration are pinned at [`282ea6d068171e44b653bf05df8f328bbbc9156c`](https://github.com/glaux-eth/slh-dsa-verifier/tree/282ea6d068171e44b653bf05df8f328bbbc9156c). SLOC counts exclude blank lines and comment-only lines.
+The verifier sources and build configurations are pinned at the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0), commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The two source SHA-256 values below are identical at the earlier parity baseline `282ea6d`, at the release tag, and across the subsequent documentation and integration example changes. SLOC counts exclude blank lines and comment-only lines.
 
 | File | SLOC | SHA-256 |
 | --- | ---: | --- |
@@ -31,8 +31,8 @@ Both Foundry configurations use `solc 0.8.28+commit.7893614a`, target `prague`, 
 ## Test evidence
 
 - The core Foundry suite checks all 14 cases in the NIST ACVP Pure signature-verification group, including two accepted cases. It accepts both positive cases from each of the PreHash and internal groups through the internal harness with their respective encoded messages, and rejects all 14 cases from each group through the Pure entry point. The [vector manifest](test/vectors/acvp/MANIFEST.json) records the source and digests.
-- The suite checks wrong key, signature and context lengths, the 255-byte context boundary, single-bit changes in the key, context, message and signature, SHA-256 failure and short returns, and a gas-limited call. [Core tests](test/GlauxSlhVerifier.t.sol)
-- The Solidity tests check the artifact sizes and hashes and probe the execution hardfork. The Python script checks the source, compiler configuration and artifacts against the lock. See the [offline commands](README.md#development) and [parity script](scripts/check_parity.py).
+- The suite checks wrong key, signature and context lengths, the 255-byte context boundary, single-bit changes in the key, context, message and signature, SHA-256 failure and short returns, and a gas-limited call. Targeted mutations cover FORS, the hypertree, the final signature byte and `PK.root`. Fuzzing samples bit positions across the entire signature and public key. [Core tests](test/GlauxSlhVerifier.t.sol)
+- The Solidity tests check the artifact sizes and hashes and probe the execution hardfork. The Python script checks both source digests, the compiler configuration, the artifacts, and every ACVP JSON and TOML file. The lock pins the manifest and the derived integration fixture directly. The manifest supplies the digests for the published vector JSON files. [Offline commands](README.md#development) · [Parity script](scripts/check_parity.py)
 
 ## Out of scope
 
