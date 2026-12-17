@@ -1,0 +1,37 @@
+export {
+  GLAUX_SLH_VERIFIER_SELECTOR,
+  SLH_DSA_SHA2_128S_PARAMS,
+  decodeVerifyPureReturn,
+  encodeVerifyMessage32Calldata,
+  encodeVerifyPureCalldata,
+} from "./calldata.mjs";
+export {
+  GLAUX_SLH_VERIFIER_CREATION_BYTECODE,
+  GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE,
+} from "./artifact.generated.mjs";
+
+export const GLAUX_SLH_VERIFIER_ABI = [
+  {
+    type: "function",
+    name: "verifyPure",
+    inputs: [
+      { name: "pk", type: "bytes", internalType: "bytes" },
+      { name: "ctx", type: "bytes", internalType: "bytes" },
+      { name: "m", type: "bytes", internalType: "bytes" },
+      { name: "sig", type: "bytes", internalType: "bytes" },
+    ],
+    outputs: [{ name: "", type: "bool", internalType: "bool" }],
+    stateMutability: "view",
+  },
+  { type: "error", name: "Sha256PrecompileFailed", inputs: [] },
+];
+
+export const GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH =
+  "0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039";
+export const GLAUX_SLH_VERIFIER_CREATION_CODEHASH =
+  "0x5dd33a37df505e72331e54c5802107c09b5c865840d23e89fcf3ec75cd8b228c";
+export const GLAUX_SLH_VERIFIER_RUNTIME_SIZE = 2058;
+export const GLAUX_SLH_VERIFIER_CREATION_SIZE = 2086;
+
+export const CANONICAL_CANDIDATE_ADDRESS = "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9";
+export const TESTNET_CANDIDATE_CHAIN_IDS = Object.freeze([11155111, 421614, 84532, 11155420]);

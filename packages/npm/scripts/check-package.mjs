@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import * as pkg from "@glaux-eth/slh-dsa-verifier";
+import * as calldata from "@glaux-eth/slh-dsa-verifier/calldata";
+import { keccak256, packageRoot, readJson, readParityLock, verifyBytecode } from "./parity.mjs";
+
+const manifest = readJson(new URL("package.json", packageRoot));
+const lock = readParityLock();
+
+assert.equal(manifest.name, "@glaux-eth/slh-dsa-verifier");
+assert.equal(manifest.version, "0.1.0");
+assert.equal(manifest.license, "MIT");
+const rootLicense = readFileSync(new URL("../../LICENSE", packageRoot), "utf8");
+assert.ok(rootLicense.startsWith("MIT License"), "Root LICENSE must start with MIT License");
+assert.equal(manifest.scripts?.prepublishOnly, "node scripts/check-package.mjs && node --test test/calldata.test.mjs");
+assert.equal(manifest.scripts?.prepack, "node scripts/license.mjs stage");
+assert.equal(manifest.scripts?.postpack, "node scripts/license.mjs clean");
+assert.equal(manifest.type, "module");
+assert.equal(manifest.types, "./src/index.d.ts");
+assert.equal(manifest.sideEffects, false);
+assert.deepEqual(manifest.dependencies, {});
+for (const field of ["optionalDependencies", "peerDependencies"]) {
+  assert.deepEqual(manifest[field] ?? {}, {}, field);
+}
+assert.deepEqual(manifest.bundleDependencies ?? [], []);
+assert.deepEqual(manifest.bundledDependencies ?? [], []);
+assert.deepEqual(manifest.exports, {
+  ".": { types: "./src/index.d.ts", import: "./src/index.mjs" },
+  "./calldata": { types: "./src/calldata.d.ts", import: "./src/calldata.mjs" },
+});
+
+const calldataExports = [
+  "GLAUX_SLH_VERIFIER_SELECTOR",
+  "SLH_DSA_SHA2_128S_PARAMS",
+  "decodeVerifyPureReturn",
+  "encodeVerifyMessage32Calldata",
+  "encodeVerifyPureCalldata",
+];
+assert.deepEqual(Object.keys(calldata), calldataExports);
+for (const name of calldataExports) {
+  assert.equal(pkg[name], calldata[name], `Root re-export of ${name}`);
+}
+assert.deepEqual(Object.keys(pkg), [
+  "CANONICAL_CANDIDATE_ADDRESS",
+  "GLAUX_SLH_VERIFIER_ABI",
+  "GLAUX_SLH_VERIFIER_CREATION_BYTECODE",
+  "GLAUX_SLH_VERIFIER_CREATION_CODEHASH",
+  "GLAUX_SLH_VERIFIER_CREATION_SIZE",
+  "GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE",
+  "GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH",
+  "GLAUX_SLH_VERIFIER_RUNTIME_SIZE",
+  "TESTNET_CANDIDATE_CHAIN_IDS",
+  ...calldataExports,
+].sort());
+
+const [verify, error] = pkg.GLAUX_SLH_VERIFIER_ABI;
+assert.equal(pkg.GLAUX_SLH_VERIFIER_ABI.length, 2);
+assert.deepEqual(verify, {
+  type: "function",
+  name: "verifyPure",
+  inputs: ["pk", "ctx", "m", "sig"].map((name) => ({ name, type: "bytes", internalType: "bytes" })),
+  outputs: [{ name: "", type: "bool", internalType: "bool" }],
+  stateMutability: "view",
+});
+assert.deepEqual(error, { type: "error", name: "Sha256PrecompileFailed", inputs: [] });
+const signature = `${verify.name}(${verify.inputs.map(({ type }) => type).join(",")})`;
+assert.equal(keccak256(Buffer.from(signature)).slice(0, 10), pkg.GLAUX_SLH_VERIFIER_SELECTOR);
+assert.equal(pkg.GLAUX_SLH_VERIFIER_SELECTOR, "0x3187b2d4");
+assert.deepEqual(pkg.SLH_DSA_SHA2_128S_PARAMS, { pkBytes: 32, sigBytes: 7856, maxContextBytes: 255 });
+
+assert.equal(pkg.GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH, lock.runtime_keccak);
+assert.equal(pkg.GLAUX_SLH_VERIFIER_CREATION_CODEHASH, lock.initcode_keccak);
+assert.equal(pkg.GLAUX_SLH_VERIFIER_RUNTIME_SIZE, lock.runtime_bytes);
+assert.equal(pkg.GLAUX_SLH_VERIFIER_CREATION_SIZE, lock.initcode_bytes);
+verifyBytecode(pkg.GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE, "runtime", lock);
+verifyBytecode(pkg.GLAUX_SLH_VERIFIER_CREATION_BYTECODE, "initcode", lock);
+assert.equal(pkg.CANONICAL_CANDIDATE_ADDRESS, "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9");
+const lockedDeployments = Object.values(lock.testnet_deployments);
+const additionalTestnetChainIds = [11155420]; // OP Sepolia
+const expectedChainIds = new Set([
+  ...lockedDeployments.map(({ chain_id }) => chain_id),
+  ...additionalTestnetChainIds,
+]);
+const byChainId = (a, b) => a - b;
+assert.deepEqual(
+  [...pkg.TESTNET_CANDIDATE_CHAIN_IDS].sort(byChainId),
+  [...expectedChainIds].sort(byChainId),
+  "Testnet candidate chain IDs must match the parity lock and allowlist",
+);
+for (const { address, canonical } of lockedDeployments) {
+  assert.equal(address, pkg.CANONICAL_CANDIDATE_ADDRESS);
+  assert.equal(canonical, false);
+}
+
+const expectedPaths = {
+  "": ["README.md", "package.json", "scripts/", "src/", "test/"],
+  "scripts/": ["check-package.mjs", "generate-artifact.mjs", "license.mjs", "parity.mjs"],
+  "src/": [
+    "artifact.generated.d.ts",
+    "artifact.generated.mjs",
+    "calldata.d.ts",
+    "calldata.mjs",
+    "index.d.ts",
+    "index.mjs",
+  ],
+  "test/": ["calldata.test.mjs"],
+};
+for (const [directory, expected] of Object.entries(expectedPaths)) {
+  const entries = readdirSync(new URL(directory || "./", packageRoot), { withFileTypes: true });
+  const actual = entries.map((entry) => {
+    assert.ok(entry.isFile() || entry.isDirectory(), `Unexpected entry ${directory}${entry.name}`);
+    return entry.isDirectory() ? `${entry.name}/` : entry.name;
+  });
+  assert.deepEqual(actual.sort(), [...expected].sort(), `Files in ${directory || "package root"}`);
+}
+assert.deepEqual([...manifest.files].sort(), expectedPaths["src/"].map((file) => `src/${file}`));
+
+console.log("Verified package exports, dependency-free metadata, parity lock, ABI selector, lifecycle hooks, and file list.");
