@@ -34,24 +34,28 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out the repository
+      - &checkout
+        name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           submodules: false
 
-      - name: Install Foundry
+      - &install-foundry
+        name: Install Foundry
         uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a
         with:
           version: v1.7.1
           cache: false
 
-      - name: Set up Python
+      - &setup-python
+        name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
           python-version: '3.12'
 
-      - name: Install the pinned Solidity compiler
+      - &install-solc
+        name: Install the pinned Solidity compiler
         run: |
           compiler_dir=$(mktemp -d)
           trap 'rm -f -- "$compiler_dir/solc-0.8.28"; rmdir "$compiler_dir"' EXIT
@@ -86,3 +90,43 @@ jobs:
         run: |
           python3 scripts/check_parity.py --out out
           python3 scripts/check_parity.py --out out-osaka
+
+  fragments:
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *install-foundry
+      - *setup-python
+      - *install-solc
+
+      - name: Check fragment profiles against the root profiles
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          for suffix in (".toml", ".osaka.toml"):
+              root = Path(f"foundry{suffix}")
+              fragments = Path(f"test/fragments/foundry.fragments{suffix}")
+              expected = tomllib.loads(root.read_text())["profile"]["default"]
+              actual = tomllib.loads(fragments.read_text())["profile"]["default"]
+              # Without this extra permission, Foundry skips the vector tests.
+              expected["fs_permissions"].append({"access": "read", "path": "./vectors/fragments"})
+              if actual != expected:
+                  raise SystemExit(f"{fragments} must match {root} plus read access to ./vectors/fragments")
+          PY
+
+      - name: Verify ACVP and committed fragment vectors
+        run: |
+          python3 scripts/fragments/slh_fragments.py --check-acvp \
+            --verify-vectors vectors/fragments/fragment_vectors.json
+
+      - name: Test fragments on Prague
+        env:
+          FOUNDRY_CONFIG: test/fragments/foundry.fragments.toml
+        run: forge test --offline --match-path 'test/fragments/*' --out out --cache-path cache/fragments-prague -vv
+
+      - name: Test fragments on Osaka
+        env:
+          FOUNDRY_CONFIG: test/fragments/foundry.fragments.osaka.toml
+        run: forge test --offline --match-path 'test/fragments/*' --out out-osaka --cache-path cache/fragments-osaka -vv
