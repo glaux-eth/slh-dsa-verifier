@@ -19,8 +19,8 @@ export declare function encodeVerifyPureCalldata(
 
 /** Encodes a verifier call for a 32-byte message signed with empty context. */
 export declare function encodeVerifyMessage32Calldata(
-  message32: BytesLike,
   publicKey: BytesLike,
+  message32: BytesLike,
   signature: BytesLike,
 ): Hex;
 

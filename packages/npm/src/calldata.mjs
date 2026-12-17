@@ -21,7 +21,19 @@ function normalizeHex(value, name) {
     return hex.toLowerCase();
   }
   if (value instanceof Uint8Array) {
-    return Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    if (value.buffer?.detached === true) {
+      throw new TypeError(`${name} must not use a detached buffer`);
+    }
+    if (value.length === 0) {
+      // Validate zero-length views on runtimes without ArrayBuffer.prototype.detached.
+      Uint8Array.prototype.values.call(value);
+      return "";
+    }
+    let hex = "";
+    for (let i = 0; i < value.length; i += 1) {
+      hex += value[i].toString(16).padStart(2, "0");
+    }
+    return hex;
   }
   throw new TypeError(`${name} must be a 0x-prefixed hex string or Uint8Array`);
 }
@@ -63,7 +75,7 @@ export function encodeVerifyPureCalldata(publicKey, context, message, signature)
   return GLAUX_SLH_VERIFIER_SELECTOR + head.join("") + tail.join("");
 }
 
-export function encodeVerifyMessage32Calldata(message32, publicKey, signature) {
+export function encodeVerifyMessage32Calldata(publicKey, message32, signature) {
   const messageHex = normalizeHex(message32, "message32");
   requireByteLength(messageHex, "message32", 32);
   return encodeVerifyPureCalldata(publicKey, "0x", `0x${messageHex}`, signature);

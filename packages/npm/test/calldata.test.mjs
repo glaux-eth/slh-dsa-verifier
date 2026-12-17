@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  CANONICAL_CANDIDATE_ADDRESS,
+  GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE,
   GLAUX_SLH_VERIFIER_SELECTOR,
   decodeVerifyPureReturn,
   encodeVerifyMessage32Calldata,
@@ -73,24 +76,47 @@ test("normalizes typed-array views without including adjacent bytes", () => {
   );
 });
 
-test("encodes a 32-byte message with empty context through the convenience function", () => {
+test("encodes distinct public key and 32-byte message arguments in public-key-first order", () => {
   const message32 = Uint8Array.from({ length: 32 }, (_, i) => i);
   const messageHex = Buffer.from(message32).toString("hex");
-  const encoded = encodeVerifyMessage32Calldata(message32, publicKey, signature);
-  assert.equal(encoded, encodeVerifyPureCalldata(publicKey, "0x", `0x${messageHex}`, signature));
+  const encoded = encodeVerifyMessage32Calldata(publicKey, message32, signature);
+  assert.equal(encoded, encodeVerifyPureCalldata(publicKey, "0x", message32, signature));
   assertLayout(
     encoded,
     [publicKey.slice(2), "", messageHex, signature.slice(2)],
     [128, 192, 224, 288],
     [0, 0, 0, 16],
   );
-  assert.equal(encoded, encodeVerifyMessage32Calldata(`0x${messageHex.toUpperCase()}`, publicKey, signature));
+  assert.equal(encoded, encodeVerifyMessage32Calldata(publicKey, `0x${messageHex.toUpperCase()}`, signature));
   for (const size of [31, 33]) {
-    assert.throws(() => encodeVerifyMessage32Calldata(new Uint8Array(size), publicKey, signature), {
+    assert.throws(() => encodeVerifyMessage32Calldata(publicKey, new Uint8Array(size), signature), {
       name: "RangeError",
       message: "message32 must be exactly 32 bytes",
     });
   }
+});
+
+test("rejects a detached Uint8Array message", () => {
+  const message = new Uint8Array([1, 2]);
+  if (typeof message.buffer.transfer === "function") {
+    message.buffer.transfer();
+  } else {
+    structuredClone(message.buffer, { transfer: [message.buffer] });
+  }
+  assert.throws(() => encodeVerifyPureCalldata(publicKey, "0x", message, signature), TypeError);
+});
+
+test("encodes the indexed bytes of a Uint8Array with a custom iterator", () => {
+  class CustomIteratorBytes extends Uint8Array {
+    *[Symbol.iterator]() {
+      yield 0xff;
+    }
+  }
+
+  assert.equal(
+    encodeVerifyPureCalldata(publicKey, "0x", new CustomIteratorBytes([1, 2]), signature),
+    encodeVerifyPureCalldata(publicKey, "0x", "0x0102", signature),
+  );
 });
 
 test("rejects malformed, unprefixed, or odd-length hex and unsupported input types", () => {
@@ -154,6 +180,55 @@ test("rejects non-canonical boolean words", () => {
     assert.throws(() => decodeVerifyPureReturn(`0x${hex}`), {
       name: "RangeError",
       message: "returnData must encode a canonical ABI bool (0 or 1)",
+    });
+  }
+});
+
+test("README example checks chain and runtime bytecode before eth_call", async (t) => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const example = readme.match(/```js\r?\n([\s\S]*?)\r?\n```/)?.[1];
+  assert.ok(example, "README JavaScript example");
+  const packageName = "@glaux-eth/slh-dsa-verifier";
+  const source = example.replace(JSON.stringify(packageName), JSON.stringify(import.meta.resolve(packageName)));
+  const moduleSource = `${source}\nexport { verifyOnTestnet };`;
+  const { verifyOnTestnet } = await import(`data:text/javascript,${encodeURIComponent(moduleSource)}`);
+
+  const message = "0x0102";
+  const expectedRequests = [
+    { method: "eth_chainId" },
+    { method: "eth_getCode", params: [CANONICAL_CANDIDATE_ADDRESS, "latest"] },
+    {
+      method: "eth_call",
+      params: [{
+        to: CANONICAL_CANDIDATE_ADDRESS,
+        data: encodeVerifyPureCalldata(publicKey, "0x", message, signature),
+      }, "latest"],
+    },
+  ];
+  const allowedChain = `0x${(11155111).toString(16)}`;
+  const scenarios = [
+    ["rejects an unsupported chain", "0x1", GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE, 1, "Unsupported testnet chain ID"],
+    ["rejects missing code", allowedChain, "0x", 2, "Unexpected verifier runtime bytecode"],
+    ["rejects mismatched code", allowedChain, "0x6000", 2, "Unexpected verifier runtime bytecode"],
+    ["calls the verifier with a case-insensitive code match", allowedChain, GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE.toUpperCase(), 3],
+  ];
+  for (const [description, chainId, code, requestCount, error] of scenarios) {
+    await t.test(description, async () => {
+      const requests = [];
+      const responses = { eth_chainId: chainId, eth_getCode: code, eth_call: `0x${word(1)}` };
+      const provider = {
+        async request(request) {
+          requests.push(request);
+          return responses[request.method];
+        },
+      };
+      const result = verifyOnTestnet(provider, publicKey, "0x", message, signature);
+      if (error) {
+        await assert.rejects(result, { message: error });
+      } else {
+        assert.equal(await result, true);
+      }
+      assert.deepEqual(requests, expectedRequests.slice(0, requestCount));
     });
   }
 });

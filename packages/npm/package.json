@@ -29,6 +29,7 @@
     "generate": "node scripts/generate-artifact.mjs",
     "check": "node scripts/check-package.mjs",
     "test": "node --test test/calldata.test.mjs",
+    "prepublishOnly": "node scripts/check-package.mjs && node --test test/calldata.test.mjs",
     "prepack": "node scripts/license.mjs stage",
     "postpack": "node scripts/license.mjs clean"
   },
