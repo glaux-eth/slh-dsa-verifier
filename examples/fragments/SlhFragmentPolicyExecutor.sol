@@ -15,7 +15,7 @@ interface IPqRootAccount {
 /// @dev Opt-in wrapper around the unmodified `GlauxSlhVerifier`. The verifier result is never caught: a revert
 /// bubbles and a `false` verdict reverts, so nonces and budgets only change on fully successful executions.
 /// Policy is class-wide ("zero enrollment"): every fragment of the class shares `maxPerCallValue` and the
-/// rolling `periodBudget`. Individual fragments can be revoked through a 1-bit bitmap.
+/// tumbling `periodBudget`. Individual fragments can be revoked through a 1-bit bitmap.
 /// Duress handling: only `duressCommitment = keccak256(abi.encodePacked(salt, uint256 fragmentId))` is stored.
 /// A verified request whose signed `tag` and extracted fragment match the commitment does not revert; it freezes
 /// the executor silently. While frozen, every verified request consumes its nonce, moves no value and emits the

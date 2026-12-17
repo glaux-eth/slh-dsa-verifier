@@ -3,8 +3,7 @@
 Research artifact. Unaudited. The test key material is derived from a public seed and must never protect value.
 
 This PoC leaves `src/GlauxSlhVerifier.sol`, `foundry.toml`, `parity.lock.json` and `test/vectors/acvp/` untouched.
-All new files live under `scripts/fragments/`, `examples/fragments/`, `test/fragments/`, `vectors/fragments/` and
-this directory:
+See the [capability fragments guide](../../docs/CAPABILITY_FRAGMENTS.md) for gas measurements and limitations.
 
 ```sh
 git diff 72ab0f7 -- src/ parity.lock.json foundry.toml   # must print nothing
@@ -18,7 +17,8 @@ git diff 72ab0f7 -- src/ parity.lock.json foundry.toml   # must print nothing
 | `vectors/fragments/fragment_vectors.json` | Deterministic vectors written by `--generate-vectors`. |
 | `examples/fragments/SlhFragmentPolicyExecutor.sol` | Opt-in policy executor that calls the unmodified `GlauxSlhVerifier`. |
 | `test/fragments/SlhCapabilityFragments.t.sol` | Foundry suite: vectors on the real verifier, executor flows, gas logs. |
-| `test/fragments/foundry.fragments.toml` | `foundry.toml` plus read access to `./vectors/fragments`. |
+| `test/fragments/foundry.fragments.toml` | Prague profile with read access to `./vectors/fragments`. |
+| `test/fragments/foundry.fragments.osaka.toml` | Osaka profile with the same vector access and isolated calls. |
 
 ## Commands
 
@@ -31,12 +31,12 @@ python3 scripts/fragments/slh_fragments.py \
 
 FOUNDRY_CONFIG=test/fragments/foundry.fragments.toml \
     forge test --offline --match-path 'test/fragments/*' -vv
+FOUNDRY_CONFIG=test/fragments/foundry.fragments.osaka.toml \
+    forge test --offline --match-path 'test/fragments/*' --out out-osaka --cache-path cache/fragments-osaka -vv
 ```
 
-The frozen `foundry.toml` only allows reads from `./out`, `./out-osaka` and `./test/vectors/acvp`. Under the
-default profile (CI's plain `forge test`), every test in the suite that reads vectors calls `vm.skip` with an
-explanation and does not fail. The dedicated profile uses the same compiler settings, so the verifier bytecode
-and the `test_artifactParity` and `test_executionHardfork` tests are unaffected.
+The root profiles allow reads from `./out`, `./out-osaka` and `./test/vectors/acvp` only, so Foundry skips
+tests that need fragment vectors. Both fragment profiles compile for Prague and check the execution fork with `CLZ`.
 
 ## Construction
 
@@ -68,10 +68,17 @@ key; layer 6 is the top tree whose root is PK.root. `idx_tree` has 54 bits.
 
 ## Vectors
 
-The positive vectors are A (j=5, normal spend), B (j=5, sibling of A), C (j=5, covert duress: the signed `tag`
+The positive vectors are A (j=5, normal spend), B (j=5, sibling of A), C (j=5, duress, where the signed `tag`
 is the duress salt) and D (j=4, 18-bit prefix).
 
-Each of the 5 required negative controls is rejected by both the Python verifier and the EVM verifier:
+The signed message is `abi.encodePacked(uint256 chainid, address executor, uint64 nonce, address to, uint256
+value, bytes32 tag, bytes data)` under the context `glaux.slh-capability-fragment.v1`. The vectors bind chain id
+31337 and executor address `0x0000000000000000000000000000000000f4a6e7`. The Foundry suite runs the executor
+constructor at that address.
+
+### Negative controls
+
+The Python and EVM verifiers reject all five cases.
 
 1. `crossFragmentSplice`: A's lower signature joined to B's upper chain.
 2. `ungroundRandomizer`: a genuine keyed candidate R from delegate A whose `idx_tree` falls outside A's prefix,
@@ -79,11 +86,6 @@ Each of the 5 required negative controls is rejected by both the Python verifier
 3. `forsMutation`: one FORS byte flipped.
 4. `lowerXmssMutation`: one byte flipped in the delegate's layer-2 XMSS signature.
 5. `wrongContext`: A's exact signature presented under another context string.
-
-The signed message is `abi.encodePacked(uint256 chainid, address executor, uint64 nonce, address to, uint256
-value, bytes32 tag, bytes data)` under the context `glaux.slh-capability-fragment.v1`. The vectors bind chain id
-31337 and executor address `0x0000000000000000000000000000000000f4a6e7`. The Foundry suite runs the executor
-constructor at that address.
 
 ## Executor semantics
 
@@ -100,11 +102,10 @@ constructor at that address.
   7. Duress or frozen requests take the silent path; all others check `req.to` (`address(0)`, `address(this)`,
      and `account` revert `InvalidTarget`), enforce the caps, and execute the call. A failed call reverts
      everything, so no nonce or budget is committed.
-* Duress: no revert; nothing moves; the executor freezes; and the request emits the same `FragmentExecuted` event
-  as a real execution. While frozen, every verified request takes the same path until `account` calls
-  `unfreeze()`. Before use, only the commitment is on chain. "Silent" refers to reverts and events: `frozen`
-  stays publicly readable in storage, and because `duressCommitment` is public and `tag` travels in calldata,
-  anyone inspecting the mempool or chain can identify the trigger transaction itself.
+* Duress freezes the executor without reverting or moving funds. Both paths emit `FragmentExecuted`, which
+  indexes `fragmentId`. For the same nonce, target and value, the fields match only if the signer reuses the
+  normal fragment ID. While frozen, every verified request takes the decoy path until `account` calls
+  `unfreeze()`. Observers can read `frozen` and identify the trigger from the public commitment and calldata.
 * Execution stops with `PqRootChanged` whenever `account.pqRoot()` differs from the pin. It resumes after
   `account` calls `reattestPqRoot()`.
 * Emergency evacuation: `account` can call `withdraw(to, value)` at any time, including while `frozen` or after

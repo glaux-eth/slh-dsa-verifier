@@ -54,16 +54,11 @@ contract FragmentGasProbe {
 
 /// @notice Runs the Python-generated capability fragment vectors against the unmodified GlauxSlhVerifier and the
 /// opt-in SlhFragmentPolicyExecutor.
-/// @dev The vectors live outside the default fs_permissions. Run with
-/// FOUNDRY_CONFIG=test/fragments/foundry.fragments.toml; under the default profile these tests are skipped.
-contract SlhCapabilityFragmentsTest is Test {
-    string private constant VECTORS = "vectors/fragments/fragment_vectors.json";
-    address private constant EXECUTOR = address(0xF4A6E7);
-    bytes32 private constant LOCKED_VERIFIER_CODEHASH =
-        0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039;
-    uint256 private constant SIG_BYTES = 7856;
-    uint256 private constant HT_OFFSET = 2928;
-    uint256 private constant XMSS_SIG_BYTES = 704;
+/// @dev Separate suites keep each test contract below the Osaka profile's 24,576-byte limit.
+/// Only the fragment profiles allow vector reads. Root profiles skip tests marked withVectors.
+abstract contract FragmentTestBase is Test {
+    string internal constant VECTORS = "vectors/fragments/fragment_vectors.json";
+    address internal constant EXECUTOR = address(0xF4A6E7);
 
     struct Vector {
         bytes pk;
@@ -72,8 +67,8 @@ contract SlhCapabilityFragmentsTest is Test {
         bytes sig;
     }
 
-    GlauxSlhVerifier private verifier;
-    MockPqRootAccount private account;
+    GlauxSlhVerifier internal verifier;
+    MockPqRootAccount internal account;
     bool private vectorsReadable;
 
     function setUp() public {
@@ -101,12 +96,101 @@ contract SlhCapabilityFragmentsTest is Test {
         _;
     }
 
-    // ------------------------------------------------------------------------------------------
-    // Vectors against the unmodified verifier.
-    // ------------------------------------------------------------------------------------------
+    function _config(bytes memory pk, uint8 j) internal view returns (Executor.Config memory cfg) {
+        cfg.verifier = verifier;
+        cfg.verifierCodehash = address(verifier).codehash;
+        cfg.pkCap = bytes32(pk);
+        cfg.fixedLayerJ = j;
+        cfg.account = address(account);
+        cfg.maxPerCallValue = 10 ether;
+        cfg.periodBudget = 100 ether;
+        cfg.periodSeconds = 1 days;
+    }
+
+    /// @dev Runs the constructor at the fixed EXECUTOR address bound into the Python-signed messages.
+    function _deploy(Executor.Config memory cfg) internal returns (Executor) {
+        // Load the artifact so each test contract need not embed the executor's creation code.
+        bytes memory creationCode = vm.getCode("SlhFragmentPolicyExecutor.sol:SlhFragmentPolicyExecutor");
+        vm.etch(EXECUTOR, abi.encodePacked(creationCode, abi.encode(cfg)));
+        (bool success, bytes memory runtime) = EXECUTOR.call("");
+        require(success, "executor constructor reverted");
+        vm.etch(EXECUTOR, runtime);
+        vm.deal(EXECUTOR, 100 ether);
+        return Executor(payable(EXECUTOR));
+    }
+
+    /// @dev Executes a positive vector, asserting the event, nonce and whether value actually moved.
+    function _executeAndAssert(Executor executor, string memory json, string memory key, bool transfers) internal {
+        Executor.Request memory req = _request(json, key);
+        bytes memory sig = vm.parseJsonBytes(json, string.concat(key, ".signature"));
+        uint256 fragmentId = vm.parseJsonUint(json, string.concat(key, ".fragmentId"));
+        uint256 before = req.to.balance;
+
+        vm.expectEmit(EXECUTOR);
+        emit Executor.FragmentExecuted(fragmentId, req.nonce, req.to, req.value);
+        uint256 returned = executor.executeFragment(req, sig);
+
+        assertEq(returned, fragmentId, key);
+        assertEq(req.to.balance - before, transfers ? req.value : 0, key);
+        assertEq(uint256(executor.fragmentNonce(fragmentId)), uint256(req.nonce) + 1, key);
+    }
+
+    function _vector(string memory json, string memory key) internal pure returns (Vector memory v) {
+        v.pk = vm.parseJsonBytes(json, string.concat(key, ".pk"));
+        v.ctx = vm.parseJsonBytes(json, string.concat(key, ".context"));
+        v.message = vm.parseJsonBytes(json, string.concat(key, ".message"));
+        v.sig = vm.parseJsonBytes(json, string.concat(key, ".signature"));
+    }
+
+    function _request(string memory json, string memory key) internal pure returns (Executor.Request memory req) {
+        string memory path = string.concat(key, ".request");
+        req.to = vm.parseJsonAddress(json, string.concat(path, ".to"));
+        req.value = vm.parseJsonUint(json, string.concat(path, ".value"));
+        req.nonce = uint64(vm.parseJsonUint(json, string.concat(path, ".nonce")));
+        req.tag = vm.parseJsonBytes32(json, string.concat(path, ".tag"));
+        req.data = vm.parseJsonBytes(json, string.concat(path, ".data"));
+    }
+
+    function _contains(bytes memory haystack, bytes memory needle) private pure returns (bool) {
+        if (needle.length == 0 || needle.length > haystack.length) return false;
+        uint256 limit = haystack.length - needle.length;
+        for (uint256 i = 0; i <= limit; ++i) {
+            bool matched = true;
+            for (uint256 j = 0; j < needle.length; ++j) {
+                if (haystack[i + j] != needle[j]) {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched) return true;
+        }
+        return false;
+    }
+}
+
+contract SlhCapabilityFragmentsTest is FragmentTestBase {
+    bytes32 private constant LOCKED_VERIFIER_CODEHASH =
+        0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039;
+    uint256 private constant SIG_BYTES = 7856;
+    uint256 private constant HT_OFFSET = 2928;
+    uint256 private constant XMSS_SIG_BYTES = 704;
 
     function test_verifierIsUnmodified() public view {
         assertEq(address(verifier).codehash, LOCKED_VERIFIER_CODEHASH);
+    }
+
+    function test_fragmentExecutionHardfork() public {
+        // Both the root and fragment Osaka configs compile for Prague. Exercise CLZ (EIP-7939) at runtime.
+        bool expectOsaka = vm.contains(vm.envOr("FOUNDRY_CONFIG", string("")), ".osaka.toml");
+        address probe = address(0xC1A2);
+        // PUSH1 1, CLZ, PUSH0, MSTORE, PUSH1 32, PUSH0, RETURN
+        vm.etch(probe, hex"60011e5f5260205ff3");
+        (bool success, bytes memory result) = probe.staticcall{gas: 10_000}("");
+        assertEq(success, expectOsaka, "unexpected CLZ support");
+        if (success) assertEq(abi.decode(result, (uint256)), 255);
+        string memory fork = vm.getEvmVersion();
+        assertEq(fork, expectOsaka ? "osaka" : "prague", "execution hardfork");
+        emit log_named_string("Execution hardfork", fork);
     }
 
     function test_vectorFileMetadata() public withVectors {
@@ -187,10 +271,41 @@ contract SlhCapabilityFragmentsTest is Test {
         }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // SlhFragmentPolicyExecutor flows.
-    // ------------------------------------------------------------------------------------------
+    function _assertFragmentStructure(string memory json, string memory key, bytes memory sig) private pure {
+        uint256 layerJ = vm.parseJsonUint(json, string.concat(key, ".layerJ"));
+        uint256 offset = vm.parseJsonUint(json, string.concat(key, ".upperChainOffset"));
+        bytes memory upper = vm.parseJsonBytes(json, string.concat(key, ".upperChain"));
+        assertEq(offset, HT_OFFSET + XMSS_SIG_BYTES * (layerJ + 1), key);
+        assertEq(upper.length, XMSS_SIG_BYTES * (6 - layerJ), key);
+        assertEq(_slice(sig, offset, SIG_BYTES), upper, key);
+        uint256 idxTree = vm.parseJsonUint(json, string.concat(key, ".idxTree"));
+        assertEq(idxTree >> (9 * layerJ), vm.parseJsonUint(json, string.concat(key, ".fragmentId")), key);
+    }
 
+    function _assertSingleByteDiff(bytes memory base, bytes memory mutated, uint256 lo, uint256 hi) private pure {
+        assertEq(mutated.length, base.length);
+        uint256 diffs;
+        uint256 at;
+        for (uint256 i = 0; i < base.length; ++i) {
+            if (base[i] != mutated[i]) {
+                ++diffs;
+                at = i;
+            }
+        }
+        assertEq(diffs, 1);
+        assertGe(at, lo);
+        assertLt(at, hi);
+    }
+
+    function _slice(bytes memory data, uint256 start, uint256 end) private pure returns (bytes memory out) {
+        out = new bytes(end - start);
+        for (uint256 i = 0; i < out.length; ++i) {
+            out[i] = data[start + i];
+        }
+    }
+}
+
+contract FragmentSpendTest is FragmentTestBase {
     function test_executorValidClassSpend() public withVectors {
         string memory json = vm.readFile(VECTORS);
         Vector memory a = _vector(json, ".positive.A");
@@ -225,19 +340,23 @@ contract SlhCapabilityFragmentsTest is Test {
         string memory json = vm.readFile(VECTORS);
         Executor.Config memory cfg = _config(vm.parseJsonBytes(json, ".classes.j5.pk"), 5);
         cfg.maxPerCallValue = 2 ether;
-        cfg.periodBudget = 2.5 ether;
+        cfg.periodBudget = 2 ether;
         Executor executor = _deploy(cfg);
 
+        uint256 boundary = executor.periodStart() + cfg.periodSeconds;
+        vm.warp(boundary - 1);
         _executeAndAssert(executor, json, ".positive.A", true);
         Executor.Request memory reqB = _request(json, ".positive.B");
         bytes memory sigB = vm.parseJsonBytes(json, ".positive.B.signature");
-        vm.expectRevert(abi.encodeWithSelector(Executor.PeriodBudgetExceeded.selector, 3 ether, 2.5 ether));
+        vm.expectRevert(abi.encodeWithSelector(Executor.PeriodBudgetExceeded.selector, 3 ether, cfg.periodBudget));
         executor.executeFragment(reqB, sigB);
         assertEq(uint256(executor.fragmentNonce(vm.parseJsonUint(json, ".positive.B.fragmentId"))), 0);
 
-        vm.warp(block.timestamp + 1 days);
+        // One second later B alone can spend the full class budget, despite A's 1 ETH spend.
+        vm.warp(boundary);
         _executeAndAssert(executor, json, ".positive.B", true);
-        assertEq(executor.periodSpent(), reqB.value);
+        assertEq(executor.periodStart(), boundary);
+        assertEq(executor.periodSpent(), cfg.periodBudget);
     }
 
     function test_executorReplayRejected() public withVectors {
@@ -281,7 +400,9 @@ contract SlhCapabilityFragmentsTest is Test {
         vm.prank(address(account));
         executor.revoke(512);
     }
+}
 
+contract FragmentControlTest is FragmentTestBase {
     function test_executorDuressSilentDecoyFreeze() public withVectors {
         string memory json = vm.readFile(VECTORS);
         bytes32 salt = vm.parseJsonBytes32(json, ".duress.salt");
@@ -340,7 +461,9 @@ contract SlhCapabilityFragmentsTest is Test {
 
         _executeAndAssert(executor, json, ".positive.A", true);
     }
+}
 
+contract FragmentValidationTest is FragmentTestBase {
     function test_executorLayer4FragmentD() public withVectors {
         string memory json = vm.readFile(VECTORS);
         Vector memory d = _vector(json, ".positive.D");
@@ -407,7 +530,9 @@ contract SlhCapabilityFragmentsTest is Test {
         vm.etch(req.to, "");
         _executeAndAssert(executor, json, ".positive.A", true);
     }
+}
 
+contract FragmentConstructorTest is FragmentTestBase {
     function test_executorConstructorGuards() public {
         Executor.Config memory cfg = _config(new bytes(32), 3);
         vm.expectRevert(abi.encodeWithSelector(Executor.UnsupportedLayer.selector, uint8(3)));
@@ -433,7 +558,9 @@ contract SlhCapabilityFragmentsTest is Test {
         vm.expectRevert(Executor.InvalidAccount.selector);
         new Executor(cfg);
     }
+}
 
+contract FragmentGasTest is FragmentTestBase {
     function test_gasMeasurements() public withVectors {
         string memory json = vm.readFile(VECTORS);
         FragmentGasProbe probe = new FragmentGasProbe();
@@ -457,90 +584,9 @@ contract SlhCapabilityFragmentsTest is Test {
         assertTrue(valid, key);
         emit log_named_uint(label, cost);
     }
+}
 
-    // ------------------------------------------------------------------------------------------
-    // Helpers.
-    // ------------------------------------------------------------------------------------------
-
-    function _config(bytes memory pk, uint8 j) private view returns (Executor.Config memory cfg) {
-        cfg.verifier = verifier;
-        cfg.verifierCodehash = address(verifier).codehash;
-        cfg.pkCap = bytes32(pk);
-        cfg.fixedLayerJ = j;
-        cfg.account = address(account);
-        cfg.maxPerCallValue = 10 ether;
-        cfg.periodBudget = 100 ether;
-        cfg.periodSeconds = 1 days;
-    }
-
-    /// @dev Runs the constructor at the fixed EXECUTOR address bound into the Python-signed messages.
-    function _deploy(Executor.Config memory cfg) private returns (Executor) {
-        vm.etch(EXECUTOR, abi.encodePacked(type(Executor).creationCode, abi.encode(cfg)));
-        (bool success, bytes memory runtime) = EXECUTOR.call("");
-        require(success, "executor constructor reverted");
-        vm.etch(EXECUTOR, runtime);
-        vm.deal(EXECUTOR, 100 ether);
-        return Executor(payable(EXECUTOR));
-    }
-
-    /// @dev Executes a positive vector, asserting the event, nonce and whether value actually moved.
-    function _executeAndAssert(Executor executor, string memory json, string memory key, bool transfers) private {
-        Executor.Request memory req = _request(json, key);
-        bytes memory sig = vm.parseJsonBytes(json, string.concat(key, ".signature"));
-        uint256 fragmentId = vm.parseJsonUint(json, string.concat(key, ".fragmentId"));
-        uint256 before = req.to.balance;
-
-        vm.expectEmit(EXECUTOR);
-        emit Executor.FragmentExecuted(fragmentId, req.nonce, req.to, req.value);
-        uint256 returned = executor.executeFragment(req, sig);
-
-        assertEq(returned, fragmentId, key);
-        assertEq(req.to.balance - before, transfers ? req.value : 0, key);
-        assertEq(uint256(executor.fragmentNonce(fragmentId)), uint256(req.nonce) + 1, key);
-    }
-
-    function _assertFragmentStructure(string memory json, string memory key, bytes memory sig) private pure {
-        uint256 layerJ = vm.parseJsonUint(json, string.concat(key, ".layerJ"));
-        uint256 offset = vm.parseJsonUint(json, string.concat(key, ".upperChainOffset"));
-        bytes memory upper = vm.parseJsonBytes(json, string.concat(key, ".upperChain"));
-        assertEq(offset, HT_OFFSET + XMSS_SIG_BYTES * (layerJ + 1), key);
-        assertEq(upper.length, XMSS_SIG_BYTES * (6 - layerJ), key);
-        assertEq(_slice(sig, offset, SIG_BYTES), upper, key);
-        uint256 idxTree = vm.parseJsonUint(json, string.concat(key, ".idxTree"));
-        assertEq(idxTree >> (9 * layerJ), vm.parseJsonUint(json, string.concat(key, ".fragmentId")), key);
-    }
-
-    function _assertSingleByteDiff(bytes memory base, bytes memory mutated, uint256 lo, uint256 hi) private pure {
-        assertEq(mutated.length, base.length);
-        uint256 diffs;
-        uint256 at;
-        for (uint256 i = 0; i < base.length; ++i) {
-            if (base[i] != mutated[i]) {
-                ++diffs;
-                at = i;
-            }
-        }
-        assertEq(diffs, 1);
-        assertGe(at, lo);
-        assertLt(at, hi);
-    }
-
-    function _vector(string memory json, string memory key) private pure returns (Vector memory v) {
-        v.pk = vm.parseJsonBytes(json, string.concat(key, ".pk"));
-        v.ctx = vm.parseJsonBytes(json, string.concat(key, ".context"));
-        v.message = vm.parseJsonBytes(json, string.concat(key, ".message"));
-        v.sig = vm.parseJsonBytes(json, string.concat(key, ".signature"));
-    }
-
-    function _request(string memory json, string memory key) private pure returns (Executor.Request memory req) {
-        string memory path = string.concat(key, ".request");
-        req.to = vm.parseJsonAddress(json, string.concat(path, ".to"));
-        req.value = vm.parseJsonUint(json, string.concat(path, ".value"));
-        req.nonce = uint64(vm.parseJsonUint(json, string.concat(path, ".nonce")));
-        req.tag = vm.parseJsonBytes32(json, string.concat(path, ".tag"));
-        req.data = vm.parseJsonBytes(json, string.concat(path, ".data"));
-    }
-
+contract FragmentRecoveryTest is FragmentTestBase {
     function test_accountCanWithdrawDuringFreezeAndPqRootRotation() public withVectors {
         string memory json = vm.readFile(VECTORS);
         bytes32 salt = vm.parseJsonBytes32(json, ".duress.salt");
@@ -605,28 +651,5 @@ contract SlhCapabilityFragmentsTest is Test {
         vm.prank(address(account));
         vm.expectRevert(Executor.ExecutionFailed.selector);
         executor.withdraw(payable(address(account)), 1 ether);
-    }
-
-    function _slice(bytes memory data, uint256 start, uint256 end) private pure returns (bytes memory out) {
-        out = new bytes(end - start);
-        for (uint256 i = 0; i < out.length; ++i) {
-            out[i] = data[start + i];
-        }
-    }
-
-    function _contains(bytes memory haystack, bytes memory needle) private pure returns (bool) {
-        if (needle.length == 0 || needle.length > haystack.length) return false;
-        uint256 limit = haystack.length - needle.length;
-        for (uint256 i = 0; i <= limit; ++i) {
-            bool matched = true;
-            for (uint256 j = 0; j < needle.length; ++j) {
-                if (haystack[i + j] != needle[j]) {
-                    matched = false;
-                    break;
-                }
-            }
-            if (matched) return true;
-        }
-        return false;
     }
 }
