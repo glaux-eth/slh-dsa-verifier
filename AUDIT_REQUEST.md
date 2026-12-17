@@ -34,6 +34,8 @@ The reference smart-account repository is available as optional context for Lots
 
 The engagement must include a public audit report and one remediation retest. The report should identify the reviewed commit, methods, findings with severity and reproduction details, and review limitations. The retest should identify the remediation commit and record the disposition of each finding. Coordinate publication and disclose findings privately during the review. [Security policy](SECURITY.md)
 
+See the [audit co-funding brief](docs/AUDIT_COFUNDING.md) to coordinate support for the review and retest.
+
 Send audit inquiries to [glaux-eth@protonmail.com](mailto:glaux-eth@protonmail.com).
 
 Maintainer: [@bernalli](https://github.com/bernalli)

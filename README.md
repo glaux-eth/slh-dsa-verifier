@@ -54,6 +54,7 @@ Pass the raw message and its signing context. Use an empty context when the sign
 The [focused audit scope](AUDIT_SCOPE.md) covers a 2,058 B runtime with zero storage slots and only the SHA-256 precompile (`0x02`). It covers 120 SLOC in `GlauxSlhVerifier.sol` and 7 SLOC in `ISlhDsaVerifier.sol`.
 
 See the [Lot A audit request](AUDIT_REQUEST.md) for the pinned release, review priorities, and reporting requirements.
+The [audit co-funding brief](docs/AUDIT_COFUNDING.md) summarizes the evidence, public deliverables, and how to participate.
 
 ## Cross-Ecosystem Integration Examples
 
