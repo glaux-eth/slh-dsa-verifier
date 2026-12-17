@@ -1,0 +1,21 @@
+# Capability fragment PoC profile.
+# Compiler settings are identical to foundry.toml (so GlauxSlhVerifier bytecode and parity are unchanged);
+# the only addition is read access to the Python-generated vectors in ./vectors/fragments.
+#
+#   FOUNDRY_CONFIG=test/fragments/foundry.fragments.toml forge test --offline --match-path 'test/fragments/*' -vv
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc = "0.8.28"
+via_ir = false
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 10000
+bytecode_hash = "none"
+fs_permissions = [
+    { access = "read", path = "./out" },
+    { access = "read", path = "./out-osaka" },
+    { access = "read", path = "./test/vectors/acvp" },
+    { access = "read", path = "./vectors/fragments" },
+]

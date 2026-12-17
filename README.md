@@ -59,6 +59,7 @@ The [audit co-funding brief](docs/AUDIT_COFUNDING.md) summarizes the evidence, p
 ## Cross-Ecosystem Integration Examples
 
 The [developer integration guide](docs/INTEGRATION.md) covers signing inputs, ABI calls, gas budgeting, and account security.
+The [capability fragments guide](docs/CAPABILITY_FRAGMENTS.md) covers experimental spending limits, duress handling, and gas measurements.
 
 See the [integration examples](examples/README.md) for a Safe contract signer, an EIP-7702 rescue delegate, an ERC-7579-style validator, and a native-precompile caller with a Solidity fallback.
 
