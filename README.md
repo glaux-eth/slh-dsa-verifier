@@ -1,6 +1,17 @@
 # SLH-DSA verifier
 
-`GlauxSlhVerifier` verifies Pure SLH-DSA-SHA2-128s signatures on the EVM. The standalone Foundry package uses only the EVM SHA-256 precompile at runtime. The verifier is unaudited. See the [Ethereum Research discussion](https://ethresear.ch/t/26347) for background.
+`GlauxSlhVerifier` verifies Pure SLH-DSA-SHA2-128s signatures on the EVM. The frozen [`v0.1.0` core](AUDIT_SCOPE.md) has a 2,058 B runtime, 127 SLOC and zero storage slots. It calls only the SHA-256 precompile.
+
+**Unaudited** · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
+
+| Start here | What you'll find |
+| --- | --- |
+| [Foundry quickstart](#quickstart) | Install the standalone verifier and call `verifyPure` from Solidity. |
+| [Standalone npm package](packages/npm/) | Use `@glaux-eth/slh-dsa-verifier@0.1.0` from JavaScript or TypeScript. |
+| [ERC-7913 adapter](#erc-7913-adapter) | Connect OpenZeppelin accounts, multisigners and compatible ERC-7579 validators. |
+| [Integration examples](examples/README.md) | Safe, EIP-7702, ERC-7579 and native precompile fallback. |
+| [SLH-DSA Capability Fragments](#slh-dsa-capability-fragments) | Experiment with shared spending limits and a duress freeze. |
+| [One-page Audit Co-Funding brief](docs/AUDIT_COFUNDING.md) | Help fund an independent audit and one remediation retest. |
 
 ## Install
 
@@ -34,6 +45,14 @@ contract Example {
 
 Pass the raw message and its signing context. Use an empty context when the signer used an empty context. A signature mismatch or invalid input length returns `false`. A failed SHA-256 precompile call or exhausted gas can revert. Treat a revert as a failed verification.
 
+### JavaScript and TypeScript
+
+```sh
+npm install @glaux-eth/slh-dsa-verifier
+```
+
+The [standalone ESM package](packages/npm/README.md) includes the ABI, deployment and runtime bytecode, code hashes, TypeScript declarations and calldata helpers with zero runtime dependencies. The [`eth_call` example](packages/npm/README.md#encode-an-eth_call) checks the chain ID and runtime before calling `encodeVerifyPureCalldata(publicKey, context, message, signature)`.
+
 ## Specifications
 
 | Property | Value |
@@ -44,6 +63,8 @@ Pass the raw message and its signing context. Use an empty context when the sign
 | Signature | 7,856 bytes |
 | Context | 0 to 255 bytes |
 | Runtime bytecode | 2,058 bytes |
+| Build parity | Prague and Osaka profiles produce byte-identical initcode and runtime. Both compile for Prague. |
+| [NIST ACVP Pure samples](test/GlauxSlhVerifier.t.sol) | 14/14 expected verdicts (2 accepted, 12 rejected). These samples carry no FIPS certification. |
 | Verification gas | 763k–900k in the [Glaux v0.4.0 measurements](https://github.com/glaux-eth/glaux/releases/tag/v0.4.0) |
 | Benchmark verification gas | Approximately 758k–880k for accepted signatures (median 831,665), with a worst-case full verification of 1,148,620 gas on both Prague and Osaka. [fips205-evm-bench `063fc5d`](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/reproduction.md) |
 | Storage | 0 slots |
@@ -51,17 +72,43 @@ Pass the raw message and its signing context. Use an empty context when the sign
 
 ## Audit Scope
 
-The [focused audit scope](AUDIT_SCOPE.md) covers a 2,058 B runtime with zero storage slots and only the SHA-256 precompile (`0x02`). It covers 120 SLOC in `GlauxSlhVerifier.sol` and 7 SLOC in `ISlhDsaVerifier.sol`.
+The [focused audit scope](AUDIT_SCOPE.md) covers only the frozen verifier and interface, with 120 SLOC in [`GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol) and 7 SLOC in [`ISlhDsaVerifier.sol`](src/ISlhDsaVerifier.sol). The npm package, examples and fragment experiments are outside scope.
 
 See the [Lot A audit request](AUDIT_REQUEST.md) for the pinned release, review priorities, and reporting requirements.
-The [audit co-funding brief](docs/AUDIT_COFUNDING.md) summarizes the evidence, public deliverables, and how to participate.
+The [audit co-funding brief](docs/AUDIT_COFUNDING.md) summarizes the evidence and proposed public reports. Coordinate funding in [GitHub issue #1](https://github.com/glaux-eth/slh-dsa-verifier/issues/1).
 
 ## Cross-Ecosystem Integration Examples
 
-The [developer integration guide](docs/INTEGRATION.md) covers signing inputs, ABI calls, gas budgeting, and account security.
-The [capability fragments guide](docs/CAPABILITY_FRAGMENTS.md) covers experimental spending limits, duress handling, and gas measurements.
+The [developer integration guide](docs/INTEGRATION.md) covers signing inputs, ABI calls, gas budgeting and account security. Use the [unaudited examples](examples/README.md) on `main` for testing alongside the frozen `v0.1.0` verifier.
 
-See the [integration examples](examples/README.md) for a Safe contract signer, an EIP-7702 rescue delegate, an ERC-7579-style validator, and a native-precompile caller with a Solidity fallback.
+### ERC-7913 adapter
+
+Use [`Erc7913SlhVerifier.sol`](examples/Erc7913SlhVerifier.sol) with `AccountERC7913`-style accounts built with OpenZeppelin [`SignerERC7913` or `MultiSignerERC7913`](https://docs.openzeppelin.com/contracts/5.x/api/utils/cryptography), or with [ERC-7579 validators that accept ERC-7913 signers](https://docs.openzeppelin.com/community-contracts/api/account#ERC7579Signature).
+
+Encode the signer as `adapterAddress || publicKey` (20 + 32 bytes). Sign the caller's domain-separated 32-byte hash in Pure mode with an empty context. Use a dedicated key. The adapter rechecks the verifier code hash on every call. Leave `precompile` at zero by default.
+
+For ERC-4337 validation, the encoded UserOperation with the raw signature exceeds the 8,192-byte limit and Solidity verification exceeds the 500,000-gas ceiling of the [ERC-7562 canonical mempool](docs/INTEGRATION.md#calldata-and-gas).
+
+### Other examples
+
+- [Safe contract signer](examples/SafeSlhSignerExample.sol) supports ERC-1271 and the legacy Safe bytes overload.
+- [EIP-7702 rescue delegate](examples/Eip7702SlhDelegateExample.sol) allows a one-time native ETH sweep.
+- [ERC-7579-style validator](examples/Erc7579SlhValidatorExample.sol) shows UserOperation and ERC-1271 validation hooks.
+- [Native precompile caller](examples/PrecompileFallbackExample.sol) falls back to Solidity on failed or malformed responses.
+
+## SLH-DSA Capability Fragments
+
+The [experimental policy executor](examples/fragments/SlhFragmentPolicyExecutor.sol) pins one public key per class and uses the unmodified verifier. The issuer creates fragments off chain. No fragment needs individual on-chain enrollment. Each has its own nonce and revocation bit, while the class shares a native ETH per-call cap and period budget.
+
+| [Fragment tests](test/fragments/SlhCapabilityFragments.t.sol) | Prague (warm) | Osaka (isolated, cold) |
+| --- | ---: | ---: |
+| Standalone extraction (`fragmentOf`) | 5,775 gas | 8,275 gas |
+| First spend (`executeFragment`) | 946,291 gas | 955,291 gas |
+| Full fragment suite | 21/21 passed | 21/21 passed |
+
+Both gas measurements use vector A (`j=5`) and exclude transaction intrinsic gas and calldata fees. The first spend already includes extraction. The [Capability Fragments guide](docs/CAPABILITY_FRAGMENTS.md) covers the [reference signer](scripts/fragments/slh_fragments.py), [fixtures](vectors/fragments/) and [reproduction commands](docs/CAPABILITY_FRAGMENTS.md#exact-reproduction-commands).
+
+**Research and testnet only.** Fixed (tumbling) windows allow spending up to twice the period budget across a boundary. The duress freeze provides no coercion resistance. A coercer can choose the signed tag, and observers can detect the freeze on chain.
 
 ## Related projects
 
