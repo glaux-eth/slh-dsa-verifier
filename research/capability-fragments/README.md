@@ -97,8 +97,9 @@ constructor at that address.
   4. Revocation bit check.
   5. `verifyPure`: a revert bubbles, and `false` reverts with `InvalidSignature`.
   6. Consume the nonce.
-  7. Duress or frozen requests take the silent path; all others go through the caps and the call. A failed call
-     reverts everything, so no nonce or budget is committed.
+  7. Duress or frozen requests take the silent path; all others check `req.to` (`address(0)`, `address(this)`,
+     and `account` revert `InvalidTarget`), enforce the caps, and execute the call. A failed call reverts
+     everything, so no nonce or budget is committed.
 * Duress: no revert; nothing moves; the executor freezes; and the request emits the same `FragmentExecuted` event
   as a real execution. While frozen, every verified request takes the same path until `account` calls
   `unfreeze()`. Before use, only the commitment is on chain. "Silent" refers to reverts and events: `frozen`
@@ -117,9 +118,10 @@ constructor at that address.
 * **Unaudited PoC & `canonical: false` testnets:** this PoC has no completed delegated-security proof and no
   external audit. The verifier deployments recorded in `parity.lock.json` are unaudited testnet candidates
   (`canonical: false`); do not hold real funds in this executor.
-* **Native ETH only & no request expiry:** spending caps meter `req.value` only, and `req.to` rejects `address(0)`,
-  `address(this)`, and `account`, so the executor must never hold ERC-20/721/1155 tokens or external approvals.
-  `Request` omits `validUntil` and `minGas`, so transiently failed signatures stay replayable until their nonce is
-  consumed or their fragment is revoked.
+* **Native ETH only & no request expiry:** spending caps meter `req.value` only, while arbitrary calldata is
+  forwarded to any target other than `address(0)`, `address(this)`, or `account`; because token transfers carry
+  `req.value == 0`, the executor must never hold ERC-20/721/1155 tokens or external approvals. `Request` omits
+  `validUntil` and `minGas`, so transiently failed signatures stay replayable until their nonce is consumed or
+  their fragment is revoked.
 * Python has no stdlib Keccak-256, so the duress commitment is computed in Solidity from the salt and fragment id
   published in the vectors.

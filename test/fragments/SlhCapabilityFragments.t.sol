@@ -580,6 +580,33 @@ contract SlhCapabilityFragmentsTest is Test {
         assertEq(sink.balance - before, balance);
     }
 
+    function test_executorRejectsAccountAsTargetWithoutCommitting() public withVectors {
+        string memory json = vm.readFile(VECTORS);
+        Vector memory a = _vector(json, ".positive.A");
+        Executor.Request memory req = _request(json, ".positive.A");
+        uint256 fragmentId = vm.parseJsonUint(json, ".positive.A.fragmentId");
+
+        Executor.Config memory cfg = _config(a.pk, 5);
+        cfg.account = req.to;
+        cfg.pinnedPqRoot = bytes32(0);
+        Executor executor = _deploy(cfg);
+
+        vm.expectRevert(abi.encodeWithSelector(Executor.InvalidTarget.selector, req.to));
+        executor.executeFragment(req, a.sig);
+
+        assertEq(uint256(executor.fragmentNonce(fragmentId)), 0);
+        assertEq(executor.periodSpent(), 0);
+    }
+
+    function test_withdrawRevertsWhenRecipientRejectsEth() public withVectors {
+        string memory json = vm.readFile(VECTORS);
+        Executor executor = _deploy(_config(vm.parseJsonBytes(json, ".classes.j5.pk"), 5));
+
+        vm.prank(address(account));
+        vm.expectRevert(Executor.ExecutionFailed.selector);
+        executor.withdraw(payable(address(account)), 1 ether);
+    }
+
     function _slice(bytes memory data, uint256 start, uint256 end) private pure returns (bytes memory out) {
         out = new bytes(end - start);
         for (uint256 i = 0; i < out.length; ++i) {
