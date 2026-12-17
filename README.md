@@ -45,6 +45,7 @@ Pass the raw message and its signing context. Use an empty context when the sign
 | Context | 0 to 255 bytes |
 | Runtime bytecode | 2,058 bytes |
 | Verification gas | 763k–900k in the [Glaux v0.4.0 measurements](https://github.com/glaux-eth/glaux/releases/tag/v0.4.0) |
+| Benchmark verification gas | Approximately 758k–880k for accepted signatures (median 831,665), with a worst-case full verification of 1,148,620 gas on both Prague and Osaka. [fips205-evm-bench `063fc5d`](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/reproduction.md) |
 | Storage | 0 slots |
 | Precompiles | SHA-256 (`0x02`) only |
 
@@ -63,7 +64,7 @@ See the [integration examples](examples/README.md) for a Safe contract signer, a
 ## Related projects
 
 - [`glaux-eth/fips205-evm-bench`](https://github.com/glaux-eth/fips205-evm-bench) provides conformance and transport benchmarks.
-- [`glaux-eth/glaux`](https://github.com/glaux-eth/glaux) is the reference smart account. Its `v0.6.0` source at [`d7dfcb46`](https://github.com/glaux-eth/glaux/tree/d7dfcb46) contains a byte-identical `GlauxSlhVerifier.sol` with SHA-256 `671e2814d75c0f1e943a1473a84f9bd9f3cb60e45e8cb1db9849b1ea24cba357`. It matches the original extraction from [`90db430`](https://github.com/glaux-eth/glaux/tree/90db430).
+- [`glaux-eth/glaux`](https://github.com/glaux-eth/glaux) is the reference smart account. The standalone verifier has source parity with `glaux` releases `v0.4.0`–`v0.11.0`. The frozen `v0.6.0` core contains a byte-identical `GlauxSlhVerifier.sol` with SHA-256 `671e2814d75c0f1e943a1473a84f9bd9f3cb60e45e8cb1db9849b1ea24cba357`, matching the original extraction. [Frozen core `d7dfcb46`](https://github.com/glaux-eth/glaux/tree/d7dfcb46) · [Original source `90db430`](https://github.com/glaux-eth/glaux/tree/90db430)
 
 ## Testnet deployments
 
@@ -74,6 +75,9 @@ The deterministic address `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` is record
 | Arbitrum Sepolia | 421614 |
 | Base Sepolia | 84532 |
 | Ethereum Sepolia | 11155111 |
+| OP Sepolia | 11155420 |
+
+The upstream manifest records OP Sepolia as verified live. [`parity.lock.json`](parity.lock.json) preserves the original `v0.1.0` deployment records for Arbitrum Sepolia, Base Sepolia, and Ethereum Sepolia. [Glaux Tier 1 candidate manifest](https://github.com/glaux-eth/glaux/blob/29d1be2c7db9e7baafe993cdbffd31a48b98e606/deploy/glaux-k1-testnet-candidate.json)
 
 ## Development
 
