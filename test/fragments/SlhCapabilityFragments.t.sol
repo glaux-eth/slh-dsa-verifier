@@ -81,7 +81,17 @@ contract SlhCapabilityFragmentsTest is Test {
         account = new MockPqRootAccount(keccak256("glaux.pq-root.v1"));
         try vm.readFile(VECTORS) returns (string memory) {
             vectorsReadable = true;
-        } catch {}
+        } catch Error(string memory reason) {
+            if (!_contains(bytes(reason), bytes("not allowed to be accessed"))) {
+                revert(reason);
+            }
+        } catch (bytes memory raw) {
+            if (!_contains(raw, bytes("not allowed to be accessed"))) {
+                assembly ("memory-safe") {
+                    revert(add(raw, 32), mload(raw))
+                }
+            }
+        }
     }
 
     modifier withVectors() {
@@ -531,10 +541,65 @@ contract SlhCapabilityFragmentsTest is Test {
         req.data = vm.parseJsonBytes(json, string.concat(path, ".data"));
     }
 
+    function test_accountCanWithdrawDuringFreezeAndPqRootRotation() public withVectors {
+        string memory json = vm.readFile(VECTORS);
+        bytes32 salt = vm.parseJsonBytes32(json, ".duress.salt");
+        uint256 duressId = vm.parseJsonUint(json, ".duress.fragmentId");
+        Executor.Config memory cfg = _config(vm.parseJsonBytes(json, ".classes.j5.pk"), 5);
+        cfg.duressCommitment = keccak256(abi.encodePacked(salt, duressId));
+        cfg.pinnedPqRoot = account.pqRoot();
+        Executor executor = _deploy(cfg);
+
+        // Trigger duress freeze (vector C).
+        _executeAndAssert(executor, json, ".positive.C", false);
+        assertTrue(executor.frozen());
+
+        // Rotate account.pqRoot() as well so normal executeFragment is blocked by both freeze and PqRootChanged.
+        account.rotate(keccak256("glaux.pq-root.v2"));
+
+        address payable sink = payable(address(0x000000000000000000000000000000000000bEEF));
+        uint256 before = sink.balance;
+
+        // Non-account caller is rejected.
+        vm.expectRevert(Executor.Unauthorized.selector);
+        executor.withdraw(sink, 1 ether);
+
+        // Zero recipient is rejected.
+        vm.prank(address(account));
+        vm.expectRevert(Executor.ZeroAddress.selector);
+        executor.withdraw(payable(address(0)), 1 ether);
+
+        // Account evacuates full balance even while frozen and pqRoot-rotated.
+        uint256 balance = address(executor).balance;
+        vm.prank(address(account));
+        vm.expectEmit(EXECUTOR);
+        emit Executor.NativeWithdrawn(sink, balance);
+        executor.withdraw(sink, balance);
+
+        assertEq(address(executor).balance, 0);
+        assertEq(sink.balance - before, balance);
+    }
+
     function _slice(bytes memory data, uint256 start, uint256 end) private pure returns (bytes memory out) {
         out = new bytes(end - start);
         for (uint256 i = 0; i < out.length; ++i) {
             out[i] = data[start + i];
         }
+    }
+
+    function _contains(bytes memory haystack, bytes memory needle) private pure returns (bool) {
+        if (needle.length == 0 || needle.length > haystack.length) return false;
+        uint256 limit = haystack.length - needle.length;
+        for (uint256 i = 0; i <= limit; ++i) {
+            bool matched = true;
+            for (uint256 j = 0; j < needle.length; ++j) {
+                if (haystack[i + j] != needle[j]) {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched) return true;
+        }
+        return false;
     }
 }

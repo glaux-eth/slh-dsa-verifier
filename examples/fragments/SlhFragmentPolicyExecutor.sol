@@ -19,7 +19,11 @@ interface IPqRootAccount {
 /// Duress handling: only `duressCommitment = keccak256(abi.encodePacked(salt, uint256 fragmentId))` is stored.
 /// A verified request whose signed `tag` and extracted fragment match the commitment does not revert; it freezes
 /// the executor silently. While frozen, every verified request consumes its nonce, moves no value and emits the
-/// same event as a real execution. "Silent" means indistinguishable reverts and events; storage stays public.
+/// same event as a real execution. "Silent" means indistinguishable reverts and events; `frozen` stays public,
+/// and because `duressCommitment` is public and `tag` travels in calldata, observers can detect the trigger tx.
+/// Scope caveats: spending caps meter native ETH (`req.value`) only—this PoC executor must never hold ERC-20/721/1155
+/// tokens or hold external protocol approvals. `Request` omits `validUntil`/expiry and `minGas`, so transiently failed
+/// signatures remain replayable until their nonce is consumed or their fragment is revoked.
 contract SlhFragmentPolicyExecutor {
     /// @notice Constructor configuration.
     /// @dev `verifier`: deployed, unmodified `GlauxSlhVerifier`. `verifierCodehash`: its expected runtime hash.
@@ -88,11 +92,14 @@ contract SlhFragmentPolicyExecutor {
     event FragmentRevocation(uint256 indexed fragmentId);
     event PqRootReattested(bytes32 pqRoot);
     event Unfrozen();
+    event NativeWithdrawn(address indexed to, uint256 value);
 
     error UnsupportedLayer(uint8 layer);
     error VerifierCodehashMismatch();
     error InvalidPolicy();
     error InvalidAccount();
+    error InvalidTarget(address target);
+    error ZeroAddress();
     error Unauthorized();
     error PqRootChanged(bytes32 pinned, bytes32 current);
     error PqRootPinningDisabled();
@@ -162,10 +169,19 @@ contract SlhFragmentPolicyExecutor {
             return fragmentId;
         }
 
+        if (req.to == address(0) || req.to == address(this) || req.to == account) revert InvalidTarget(req.to);
         _spend(req.value);
         (bool success,) = req.to.call{value: req.value}(req.data);
         if (!success) revert ExecutionFailed();
         emit FragmentExecuted(fragmentId, req.nonce, req.to, req.value);
+    }
+
+    /// @notice Evacuates native ETH to `to`. Callable by `account` even while frozen or after a `pqRoot()` rotation.
+    function withdraw(address payable to, uint256 value) external onlyAccount {
+        if (to == address(0)) revert ZeroAddress();
+        (bool success,) = to.call{value: value}("");
+        if (!success) revert ExecutionFailed();
+        emit NativeWithdrawn(to, value);
     }
 
     /// @notice Revokes one fragment of the class.
@@ -211,9 +227,8 @@ contract SlhFragmentPolicyExecutor {
     {
         if (sig.length != SIG_BYTES) revert InvalidSignatureLength();
         bytes16 r = bytes16(sig[:16]);
-        bytes32 inner = sha256(
-            abi.encodePacked(r, pkCap, bytes1(0x00), uint8(FRAGMENT_CONTEXT.length), FRAGMENT_CONTEXT, message)
-        );
+        bytes32 inner =
+            sha256(abi.encodePacked(r, pkCap, bytes1(0x00), uint8(FRAGMENT_CONTEXT.length), FRAGMENT_CONTEXT, message));
         bytes32 digest = sha256(abi.encodePacked(r, bytes16(pkCap), inner, bytes4(0)));
         idxTree = (uint256(digest) >> 32) & IDX_TREE_MASK;
         fragmentId = idxTree >> prefixShift;

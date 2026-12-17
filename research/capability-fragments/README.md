@@ -101,14 +101,25 @@ constructor at that address.
      reverts everything, so no nonce or budget is committed.
 * Duress: no revert; nothing moves; the executor freezes; and the request emits the same `FragmentExecuted` event
   as a real execution. While frozen, every verified request takes the same path until `account` calls
-  `unfreeze()`. Before use, only the commitment is on chain. "Silent" refers to reverts and events; storage
-  (`frozen`) stays publicly readable.
+  `unfreeze()`. Before use, only the commitment is on chain. "Silent" refers to reverts and events: `frozen`
+  stays publicly readable in storage, and because `duressCommitment` is public and `tag` travels in calldata,
+  anyone inspecting the mempool or chain can identify the trigger transaction itself.
 * Execution stops with `PqRootChanged` whenever `account.pqRoot()` differs from the pin. It resumes after
   `account` calls `reattestPqRoot()`.
+* Emergency evacuation: `account` can call `withdraw(to, value)` at any time, including while `frozen` or after
+  a `pqRoot()` rotation, to recover native ETH without re-enabling compromised delegate keys.
 
-## Deviations and open points
+## Scope boundaries and limitations
 
-* The reference design note (`paper-slh-dsa-capability-fragments-v2.md`) was outside this worktree and was not
-  consulted. The construction follows the task specification.
+* **Not ERC-7562 public-mempool compatible:** a `7,856`-byte SLH-DSA signature plus request framing exceeds
+  ERC-7562's `8,192`-byte UserOperation size ceiling (and `verifyPure` exceeds the `500,000`-gas validation cap,
+  while `pqRoot()` / `codehash` reads touch external state). Execution targets the direct native transaction path.
+* **Unaudited PoC & `canonical: false` testnets:** this PoC has no completed delegated-security proof and no
+  external audit. The verifier deployments recorded in `parity.lock.json` are unaudited testnet candidates
+  (`canonical: false`); do not hold real funds in this executor.
+* **Native ETH only & no request expiry:** spending caps meter `req.value` only, and `req.to` rejects `address(0)`,
+  `address(this)`, and `account`, so the executor must never hold ERC-20/721/1155 tokens or external approvals.
+  `Request` omits `validUntil` and `minGas`, so transiently failed signatures stay replayable until their nonce is
+  consumed or their fragment is revoked.
 * Python has no stdlib Keccak-256, so the duress commitment is computed in Solidity from the salt and fragment id
   published in the vectors.
