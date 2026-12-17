@@ -59,7 +59,7 @@ transport, native precompiles, examples, tests and JS/TS are outside scope.
   the locked runtime hash and all 140 expected verdicts. It cross-checked
   106 earlier benchmark cases with `@noble/post-quantum` and added 34
   context-boundary cases derived from signatures made with that library.
-- **Bytecode parity.** Both profiles compile for Prague with Solidity
+- **Bytecode parity.** Both Foundry profiles (Prague and Osaka) compile for Prague with Solidity
   `0.8.28` and produce byte-identical initcode and runtime. The
   [offline checks](../README.md#development) execute tests on Prague
   and Osaka and compare both builds with the [parity lock](../parity.lock.json).
