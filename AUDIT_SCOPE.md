@@ -18,7 +18,7 @@ Both Foundry configurations use `solc 0.8.28+commit.7893614a`, target `prague`, 
 | Runtime bytecode | 2,058 B | `0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039` |
 | Initcode | 2,086 B | `0x5dd33a37df505e72331e54c5802107c09b5c865840d23e89fcf3ec75cd8b228c` |
 
-[`parity.lock.json`](parity.lock.json) records these artifacts and the testnet candidate address `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` on Arbitrum Sepolia, Base Sepolia, and Ethereum Sepolia. Each entry is marked `canonical: false`. Use these deployments for testing only.
+[`parity.lock.json`](parity.lock.json) records these artifacts and preserves the original `v0.1.0` testnet records for Arbitrum Sepolia, Base Sepolia, and Ethereum Sepolia at `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9`. The upstream manifest records OP Sepolia (`11155420`) at the same address. All four deployments are marked `canonical: false` and are for testing only. [Glaux Tier 1 candidate manifest](https://github.com/glaux-eth/glaux/blob/29d1be2c7db9e7baafe993cdbffd31a48b98e606/deploy/glaux-k1-testnet-candidate.json)
 
 ## Security invariants to verify
 

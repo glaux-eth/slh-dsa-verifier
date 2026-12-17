@@ -84,7 +84,7 @@ cast call "$SLH_VERIFIER" 'verifyPure(bytes,bytes,bytes,bytes)(bool)' \
 
 ## Calldata and gas
 
-The benchmark uses `openssl-message-32`, a 32-byte message with an empty context. The Solidity figures are identical on Prague and Osaka. For the standard ABI call, the total is `8,164 + pad32(ctx.length) + pad32(m.length)` bytes, where `pad32(n) = 32 * ceil(n / 32)`. This includes the selector, offsets, length words, and padding. [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/2115efa1145e82d02e42d5eac705a3a857acb183/reports/reproduction.md) · [Raw gas data](https://github.com/glaux-eth/fips205-evm-bench/blob/2115efa1145e82d02e42d5eac705a3a857acb183/reports/gas.csv)
+The figures below use `openssl-message-32`, a 32-byte message with an empty context. The Solidity figures are identical on Prague and Osaka. For the standard ABI call, the total is `8,164 + pad32(ctx.length) + pad32(m.length)` bytes, where `pad32(n) = 32 * ceil(n / 32)`. This includes the selector, offsets, length words, and padding. [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/reproduction.md) · [Raw gas data](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/gas.csv)
 
 | Solidity `verifyPure` metric | Value | Measurement boundary |
 | --- | ---: | --- |

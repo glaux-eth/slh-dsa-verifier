@@ -26,7 +26,7 @@ Both verifier source SHA-256 values and the build configurations match the earli
 
 ## Review evidence
 
-The companion benchmark records 106 vectors, 954 comparisons, and 0 unexplained disagreements across the Python and EVM observations. These results provide conformance evidence. [glaux-eth/fips205-evm-bench](https://github.com/glaux-eth/fips205-evm-bench) · [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/2115efa1145e82d02e42d5eac705a3a857acb183/reports/reproduction.md)
+The companion benchmark covers 180 vector entries (173 content-distinct inputs). It reports 540 executed rows, 687 replayed rows, 393 adapter-declined rows, and 0 unexplained disagreements. These results provide conformance evidence. [glaux-eth/fips205-evm-bench](https://github.com/glaux-eth/fips205-evm-bench) · [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/reproduction.md)
 
 The reference smart-account repository is available as optional context for Lots B and C. This engagement covers Lot A only. [glaux-eth/glaux](https://github.com/glaux-eth/glaux)
 
