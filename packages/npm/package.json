@@ -1,0 +1,48 @@
+{
+  "name": "@glaux-eth/slh-dsa-verifier",
+  "version": "0.1.0",
+  "description": "ABI, bytecode, and calldata helpers for the Glaux SLH-DSA-SHA2-128s EVM verifier",
+  "license": "MIT",
+  "type": "module",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    },
+    "./calldata": {
+      "types": "./src/calldata.d.ts",
+      "import": "./src/calldata.mjs"
+    }
+  },
+  "files": [
+    "src/index.mjs",
+    "src/index.d.ts",
+    "src/calldata.mjs",
+    "src/calldata.d.ts",
+    "src/artifact.generated.mjs",
+    "src/artifact.generated.d.ts"
+  ],
+  "sideEffects": false,
+  "dependencies": {},
+  "scripts": {
+    "generate": "node scripts/generate-artifact.mjs",
+    "check": "node scripts/check-package.mjs",
+    "test": "node --test test/calldata.test.mjs",
+    "prepack": "node scripts/license.mjs stage",
+    "postpack": "node scripts/license.mjs clean"
+  },
+  "keywords": ["ethereum", "evm", "slh-dsa", "sphincs-plus", "fips-205", "post-quantum", "signature-verification"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/glaux-eth/slh-dsa-verifier.git",
+    "directory": "packages/npm"
+  },
+  "bugs": {
+    "url": "https://github.com/glaux-eth/slh-dsa-verifier/issues"
+  },
+  "homepage": "https://github.com/glaux-eth/slh-dsa-verifier/tree/main/packages/npm#readme",
+  "publishConfig": {
+    "access": "public"
+  }
+}
