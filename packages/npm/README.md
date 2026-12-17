@@ -1,0 +1,68 @@
+# @glaux-eth/slh-dsa-verifier
+
+The zero-dependency ESM package for the Glaux Ethereum and EVM verifier for Pure SLH-DSA-SHA2-128s (SPHINCS+, FIPS 205). It includes the contract ABI, deployment bytecode, runtime code hash, and TypeScript declarations.
+
+```sh
+npm install @glaux-eth/slh-dsa-verifier
+```
+
+## Encode an `eth_call`
+
+```js
+import {
+  CANONICAL_CANDIDATE_ADDRESS,
+  decodeVerifyPureReturn,
+  encodeVerifyPureCalldata,
+} from "@glaux-eth/slh-dsa-verifier";
+
+async function verifyOnTestnet(provider, publicKey, context, message, signature) {
+  const data = encodeVerifyPureCalldata(publicKey, context, message, signature);
+  const returnData = await provider.request({
+    method: "eth_call",
+    params: [{ to: CANONICAL_CANDIDATE_ADDRESS, data }, "latest"],
+  });
+  return decodeVerifyPureReturn(returnData);
+}
+```
+
+Arguments accept `Uint8Array` or even-length, `0x`-prefixed hex. Pass the original message bytes and the same context used to sign them. The public key is 32 bytes, the context is 0–255 bytes, and the signature is 7,856 bytes.
+
+`encodeVerifyMessage32Calldata(message32, publicKey, signature)` handles a 32-byte message signed with empty context. Both encoders return lowercase hex calldata. The helpers also have a dedicated `@glaux-eth/slh-dsa-verifier/calldata` entry point.
+
+Malformed input throws `TypeError` and invalid lengths throw `RangeError`. The decoder accepts exactly one 32-byte ABI word with value 0 or 1. It throws `RangeError` for a non-canonical ABI boolean. Treat a reverted call or malformed response as a failed verification.
+
+## Contract ABI and bytecode
+
+| Property | Value |
+| --- | --- |
+| Function | `verifyPure(bytes,bytes,bytes,bytes)` |
+| Selector | `0x3187b2d4` |
+| Argument order | Public key, context, message, signature |
+| Return | `bool` |
+| Runtime bytecode | 2,058 B |
+| Creation bytecode | 2,086 B |
+
+`GLAUX_SLH_VERIFIER_ABI` includes the function and the `Sha256PrecompileFailed()` error. Use `GLAUX_SLH_VERIFIER_CREATION_BYTECODE` to deploy the verifier without constructor arguments. The package exports runtime and creation bytecode, sizes, and Keccak-256 code hashes from the locked build. See the [parity lock](https://github.com/glaux-eth/slh-dsa-verifier/blob/main/parity.lock.json).
+
+## Sepolia testnet candidates
+
+The shared candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` and has status `canonical: false`. **The verifier is unaudited.** Use these candidates for testing only and compare the deployed code hash with `GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH` before calling.
+
+| Network | Chain ID | Deployment status |
+| --- | ---: | --- |
+| Ethereum Sepolia | 11155111 | Recorded in the parity lock |
+| Arbitrum Sepolia | 421614 | Recorded in the parity lock |
+| Base Sepolia | 84532 | Recorded in the parity lock |
+| OP Sepolia | 11155420 | Deployed, not yet recorded in the parity lock |
+
+## Development
+
+From the repository root, run the generator after the locked Foundry artifact is available at `out/GlauxSlhVerifier.sol/GlauxSlhVerifier.json`.
+
+```sh
+node packages/npm/scripts/generate-artifact.mjs
+node packages/npm/scripts/check-package.mjs
+node --test packages/npm/test/calldata.test.mjs
+```
+
+The generator checks the source SHA-256 digests and both bytecode sizes and Keccak-256 hashes against the parity lock. The package check works with the committed bytecode modules.
