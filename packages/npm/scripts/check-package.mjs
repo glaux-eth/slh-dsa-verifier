@@ -12,6 +12,7 @@ assert.equal(manifest.version, "0.1.0");
 assert.equal(manifest.license, "MIT");
 const rootLicense = readFileSync(new URL("../../LICENSE", packageRoot), "utf8");
 assert.ok(rootLicense.startsWith("MIT License"), "Root LICENSE must start with MIT License");
+assert.equal(manifest.scripts?.prepublishOnly, "node scripts/check-package.mjs && node --test test/calldata.test.mjs");
 assert.equal(manifest.scripts?.prepack, "node scripts/license.mjs stage");
 assert.equal(manifest.scripts?.postpack, "node scripts/license.mjs clean");
 assert.equal(manifest.type, "module");
@@ -74,11 +75,21 @@ assert.equal(pkg.GLAUX_SLH_VERIFIER_CREATION_SIZE, lock.initcode_bytes);
 verifyBytecode(pkg.GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE, "runtime", lock);
 verifyBytecode(pkg.GLAUX_SLH_VERIFIER_CREATION_BYTECODE, "initcode", lock);
 assert.equal(pkg.CANONICAL_CANDIDATE_ADDRESS, "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9");
-assert.deepEqual(pkg.TESTNET_CANDIDATE_CHAIN_IDS, [11155111, 421614, 84532, 11155420]);
-for (const { address, canonical, chain_id } of Object.values(lock.testnet_deployments)) {
+const lockedDeployments = Object.values(lock.testnet_deployments);
+const additionalTestnetChainIds = [11155420]; // OP Sepolia
+const expectedChainIds = new Set([
+  ...lockedDeployments.map(({ chain_id }) => chain_id),
+  ...additionalTestnetChainIds,
+]);
+const byChainId = (a, b) => a - b;
+assert.deepEqual(
+  [...pkg.TESTNET_CANDIDATE_CHAIN_IDS].sort(byChainId),
+  [...expectedChainIds].sort(byChainId),
+  "Testnet candidate chain IDs must match the parity lock and allowlist",
+);
+for (const { address, canonical } of lockedDeployments) {
   assert.equal(address, pkg.CANONICAL_CANDIDATE_ADDRESS);
   assert.equal(canonical, false);
-  assert.ok(pkg.TESTNET_CANDIDATE_CHAIN_IDS.includes(chain_id), `Locked chain ID ${chain_id}`);
 }
 
 const expectedPaths = {
@@ -104,4 +115,4 @@ for (const [directory, expected] of Object.entries(expectedPaths)) {
 }
 assert.deepEqual([...manifest.files].sort(), expectedPaths["src/"].map((file) => `src/${file}`));
 
-console.log("Verified package exports, dependency-free metadata, parity lock, ABI selector, license hooks, and file list.");
+console.log("Verified package exports, dependency-free metadata, parity lock, ABI selector, lifecycle hooks, and file list.");

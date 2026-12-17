@@ -11,11 +11,30 @@ npm install @glaux-eth/slh-dsa-verifier
 ```js
 import {
   CANONICAL_CANDIDATE_ADDRESS,
+  GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE,
+  TESTNET_CANDIDATE_CHAIN_IDS,
   decodeVerifyPureReturn,
   encodeVerifyPureCalldata,
 } from "@glaux-eth/slh-dsa-verifier";
 
 async function verifyOnTestnet(provider, publicKey, context, message, signature) {
+  const chainId = await provider.request({ method: "eth_chainId" });
+  if (
+    typeof chainId !== "string" ||
+    !/^0x[0-9a-f]+$/i.test(chainId) ||
+    !TESTNET_CANDIDATE_CHAIN_IDS.includes(Number(chainId))
+  ) {
+    throw new Error("Unsupported testnet chain ID");
+  }
+
+  const code = await provider.request({
+    method: "eth_getCode",
+    params: [CANONICAL_CANDIDATE_ADDRESS, "latest"],
+  });
+  if (typeof code !== "string" || code.toLowerCase() !== GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE.toLowerCase()) {
+    throw new Error("Unexpected verifier runtime bytecode");
+  }
+
   const data = encodeVerifyPureCalldata(publicKey, context, message, signature);
   const returnData = await provider.request({
     method: "eth_call",
@@ -27,7 +46,7 @@ async function verifyOnTestnet(provider, publicKey, context, message, signature)
 
 Arguments accept `Uint8Array` or even-length, `0x`-prefixed hex. Pass the original message bytes and the same context used to sign them. The public key is 32 bytes, the context is 0–255 bytes, and the signature is 7,856 bytes.
 
-`encodeVerifyMessage32Calldata(message32, publicKey, signature)` handles a 32-byte message signed with empty context. Both encoders return lowercase hex calldata. The helpers also have a dedicated `@glaux-eth/slh-dsa-verifier/calldata` entry point.
+`encodeVerifyMessage32Calldata(publicKey, message32, signature)` handles a 32-byte message signed with empty context. Both encoders return lowercase hex calldata. The helpers also have a dedicated `@glaux-eth/slh-dsa-verifier/calldata` entry point.
 
 Malformed input throws `TypeError` and invalid lengths throw `RangeError`. The decoder accepts exactly one 32-byte ABI word with value 0 or 1. It throws `RangeError` for a non-canonical ABI boolean. Treat a reverted call or malformed response as a failed verification.
 
@@ -46,7 +65,7 @@ Malformed input throws `TypeError` and invalid lengths throw `RangeError`. The d
 
 ## Sepolia testnet candidates
 
-The shared candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` and has status `canonical: false`. **The verifier is unaudited.** Use these candidates for testing only and compare the deployed code hash with `GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH` before calling.
+The shared candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` and has status `canonical: false`. **The verifier is unaudited.** Use these candidates for testing only. Check the chain ID and compare the deployed bytecode with `GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE` before calling, as shown above.
 
 | Network | Chain ID | Deployment status |
 | --- | ---: | --- |
