@@ -1,6 +1,6 @@
 # Developer integration guide
 
-`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. Use them for testing and keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Lot A audit request](../AUDIT_REQUEST.md)
+`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. Use them for testing and keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
 
 ## Install and deploy
 
