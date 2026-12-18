@@ -1,4 +1,4 @@
-# Lot A audit request
+# Standalone verifier audit request
 
 I am seeking an independent security audit of the standalone EVM verifier for Pure `SLH-DSA-SHA2-128s`. The review target is the verifier in the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0) at commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The release is unaudited.
 
@@ -12,7 +12,7 @@ I am seeking an independent security audit of the standalone EVM verifier for Pu
 | [`examples/`](examples/README.md) | Out of scope. Integration examples. | — |
 | [`test/`](test/GlauxSlhVerifier.t.sol) | Out of scope. Tests and vectors are available as review evidence. | — |
 
-The locked runtime is **2,058 B**, uses **0 storage slots**, and calls only the **SHA-256 precompile at `0x02`**. The build settings and artifact hashes are recorded in the parity lock. Key generation, signing, key custody, account authorization, and transaction transport are outside Lot A. [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
+The locked runtime is **2,058 B**, uses **0 storage slots**, and calls only the **SHA-256 precompile at `0x02`**. The build settings and artifact hashes are recorded in the parity lock. Key generation, signing, key custody, account authorization, and transaction transport are outside this audit scope. [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
 
 Both verifier source SHA-256 values and the build configurations match the earlier parity baseline `282ea6d` and remain identical across subsequent documentation and integration example changes. The current parity lock records both source hashes and includes the ACVP manifest and derived integration fixture. [Pinned review target](AUDIT_SCOPE.md#pinned-review-target)
 
@@ -28,7 +28,7 @@ Both verifier source SHA-256 values and the build configurations match the earli
 
 The companion benchmark covers 180 vector entries (173 content-distinct inputs). It reports 540 executed rows, 687 replayed rows, 393 adapter-declined rows, and 0 unexplained disagreements. These results provide conformance evidence. [glaux-eth/fips205-evm-bench](https://github.com/glaux-eth/fips205-evm-bench) · [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/reproduction.md)
 
-The reference smart-account repository is available as optional context for Lots B and C. This engagement covers Lot A only. [glaux-eth/glaux](https://github.com/glaux-eth/glaux)
+The reference smart-account repository is available as optional context for broader wallet and module reviews. This engagement covers only the standalone verifier (`src/GlauxSlhVerifier.sol` and `src/ISlhDsaVerifier.sol`). [glaux-eth/glaux](https://github.com/glaux-eth/glaux)
 
 ## Deliverables and contact
 
