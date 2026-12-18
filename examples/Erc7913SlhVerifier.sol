@@ -11,6 +11,8 @@ interface IERC7913SignatureVerifier {
 /// @notice Unaudited ERC-7913 verifier for Pure SLH-DSA-SHA2-128s with an empty context.
 contract Erc7913SlhVerifier is IERC7913SignatureVerifier {
     uint256 private constant NATIVE_GAS_LIMIT = 25_000_000;
+    uint256 private constant FALLBACK_GAS_RESERVE = 1_500_000;
+    uint256 private constant NATIVE_CALL_OVERHEAD = 5_000;
 
     ISlhDsaVerifier public immutable verifier;
     bytes32 public immutable expectedCodehash;
@@ -42,16 +44,21 @@ contract Erc7913SlhVerifier is IERC7913SignatureVerifier {
         // Skip targets that acquired code or an EIP-7702 delegation after deployment.
         if (target != address(0) && target.code.length == 0) {
             bytes memory input = bytes.concat(key, signature, hash);
-            bool success;
-            uint256 size;
-            uint256 verdict;
-            assembly ("memory-safe") {
-                success := staticcall(NATIVE_GAS_LIMIT, target, add(input, 32), mload(input), 0, 32)
-                size := returndatasize()
-                verdict := mload(0)
+            uint256 available = gasleft();
+            if (available > FALLBACK_GAS_RESERVE + NATIVE_CALL_OVERHEAD) {
+                uint256 nativeGas = available - FALLBACK_GAS_RESERVE - NATIVE_CALL_OVERHEAD;
+                if (nativeGas > NATIVE_GAS_LIMIT) nativeGas = NATIVE_GAS_LIMIT;
+                bool success;
+                uint256 size;
+                uint256 verdict;
+                assembly ("memory-safe") {
+                    success := staticcall(nativeGas, target, add(input, 32), mload(input), 0, 32)
+                    size := returndatasize()
+                    verdict := mload(0)
+                }
+                // Accept only an exact 32-byte canonical verdict (0 or 1); otherwise use Solidity.
+                if (success && size == 32 && verdict <= 1) return verdict == 1;
             }
-            // Accept only an exact 32-byte canonical verdict (0 or 1); any other response falls back to Solidity.
-            if (success && size == 32 && verdict <= 1) return verdict == 1;
         }
         try verifier.verifyPure(key, "", abi.encodePacked(hash), signature) returns (bool valid) {
             return valid;

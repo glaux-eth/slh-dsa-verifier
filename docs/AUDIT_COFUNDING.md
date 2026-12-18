@@ -1,6 +1,6 @@
 # Co-funding a shared SLH-DSA verifier audit
 
-We seek co-funding for an independent audit and one remediation retest of
+I seek co-funding for an independent audit and one remediation retest of
 `GlauxSlhVerifier`, a Solidity implementation of FIPS 205 Pure
 `SLH-DSA-SHA2-128s` signature verification. **The release is unaudited.**
 
