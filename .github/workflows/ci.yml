@@ -31,6 +31,21 @@ jobs:
           npm run check
           npm test
 
+      - name: Verify npm pack contents
+        run: |
+          npm pack --dry-run --json > "$RUNNER_TEMP/npm-pack.json"
+          node --input-type=module - <<'JS'
+          import { readFileSync } from 'node:fs';
+
+          const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+          const packs = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/npm-pack.json', 'utf8'));
+          if (packs.length !== 1) throw new Error('Expected exactly one package');
+          const packed = new Set(packs[0].files.map(file => file.path));
+          for (const file of ['LICENSE', 'package.json', 'README.md', ...manifest.files]) {
+            if (!packed.has(file)) throw new Error(`Missing packed file: ${file}`);
+          }
+          JS
+
   checks:
     runs-on: ubuntu-24.04
     steps:
@@ -124,9 +139,26 @@ jobs:
       - name: Test fragments on Prague
         env:
           FOUNDRY_CONFIG: test/fragments/foundry.fragments.toml
-        run: forge test --offline --match-path 'test/fragments/*' --out out --cache-path cache/fragments-prague -vv
+          FRAGMENT_OUT: out
+          FRAGMENT_CACHE: cache/fragments-prague
+        run: &fragment-tests |
+          forge test --offline --match-path 'test/fragments/*' --out "$FRAGMENT_OUT" \
+            --cache-path "$FRAGMENT_CACHE" --json > "$RUNNER_TEMP/fragment-results.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          results = json.loads((Path(os.environ['RUNNER_TEMP']) / 'fragment-results.json').read_text())
+          tests = [result for suite in results.values() for result in suite['test_results'].values()]
+          if not tests or any(test['status'] != 'Success' for test in tests):
+              raise SystemExit('Fragment tests must all pass with zero skipped')
+          print(f"{len(tests)} fragment tests passed, 0 skipped")
+          PY
 
       - name: Test fragments on Osaka
         env:
           FOUNDRY_CONFIG: test/fragments/foundry.fragments.osaka.toml
-        run: forge test --offline --match-path 'test/fragments/*' --out out-osaka --cache-path cache/fragments-osaka -vv
+          FRAGMENT_OUT: out-osaka
+          FRAGMENT_CACHE: cache/fragments-osaka
+        run: *fragment-tests

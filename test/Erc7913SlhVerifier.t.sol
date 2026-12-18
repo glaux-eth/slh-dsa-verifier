@@ -7,6 +7,7 @@ import {UnexpectedVerifierCodehash} from "../examples/VerifierCodehash.sol";
 
 contract Erc7913SlhVerifierTest is IntegrationFixture {
     address private constant NATIVE_TARGET = address(0x8538);
+    address private constant MODEXP_PRECOMPILE = address(0x05);
     bytes4 private constant INVALID = 0xffffffff;
 
     function test_supportsInterface() public {
@@ -89,6 +90,23 @@ contract Erc7913SlhVerifierTest is IntegrationFixture {
         assertEq(adapter.verify(key, hash, signature), IERC7913SignatureVerifier.verify.selector);
         _flipSignatureBit(signature);
         assertEq(adapter.verify(key, hash, signature), INVALID);
+    }
+
+    function test_nativeGasExhaustionStillAllowsSolidityFallback() public {
+        // Real EVM MODEXP precompile (0x05) has zero code length and deterministically exhausts
+        // all forwarded nativeGas on the 7,920-byte (key || signature || hash) payload on both
+        // Prague (EIP-2565 huge Bsize/Esize/Msize) and Osaka (EIP-7823 input bound rejection).
+        Erc7913SlhVerifier adapter = _adapter(MODEXP_PRECOMPILE);
+        (bytes memory key, bytes32 hash, bytes memory signature) = _sample();
+        bytes memory payload = bytes.concat(key, signature, hash);
+        assertEq(MODEXP_PRECOMPILE.code.length, 0);
+        vm.expectCall(MODEXP_PRECOMPILE, payload);
+        vm.expectCall(address(verifier), bytes(""));
+        uint256 gasBefore = gasleft();
+        bytes4 result = adapter.verify{gas: 2_500_000}(key, hash, signature);
+        uint256 gasUsed = gasBefore - gasleft();
+        assertEq(result, IERC7913SignatureVerifier.verify.selector);
+        assertGt(gasUsed, 900_000);
     }
 
     function test_nativeVerdictIsFinal() public {

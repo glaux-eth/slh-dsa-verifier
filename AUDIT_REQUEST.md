@@ -1,6 +1,6 @@
 # Lot A audit request
 
-We are seeking an independent security audit of the standalone EVM verifier for Pure `SLH-DSA-SHA2-128s`. The review target is the verifier in the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0) at commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The release is unaudited.
+I am seeking an independent security audit of the standalone EVM verifier for Pure `SLH-DSA-SHA2-128s`. The review target is the verifier in the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0) at commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The release is unaudited.
 
 ## Scope
 
