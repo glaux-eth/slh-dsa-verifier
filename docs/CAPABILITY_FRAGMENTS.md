@@ -2,7 +2,11 @@
 
 ## Overview & Key Properties
 
-SLH-DSA capability fragments carry a verifiable policy class or duress signal in a FIPS 205 `SLH-DSA-SHA2-128s` signature. This SPHINCS+-based construction lets an EVM account experiment with duress (panic mode), session-key and agent spending limits, and zero-enrollment policy verification. The signer deterministically searches keyed `R = PRF_msg` candidates. The executor derives the fragment ID with `fragmentOf` and verifies the signature through the unmodified `GlauxSlhVerifier`. [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol) · [Gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564)
+SLH-DSA capability fragments let many delegated keys sign under one class public key. Each delegate produces a standard FIPS 205 `SLH-DSA-SHA2-128s` (SPHINCS+) signature, and the unmodified `GlauxSlhVerifier` accepts it. A policy executor derives the delegate's fragment ID from the signature and applies spending limits, a nonce, revocation and an optional duress freeze.
+
+**Unaudited research. Use on testnets only.** See [use cases and trade-offs](#use-cases--honest-trade-offs), [measurements](#verified-measurements-prague--osaka) and [reproduction commands](#exact-reproduction-commands).
+
+To land in its assigned fragment, the signer searches keyed `R = PRF_msg` candidates. The executor recovers the fragment ID with `fragmentOf`. [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol) · [Gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564)
 
 A fragment is one XMSS subtree at a fixed SLH-DSA hypertree layer `j`. Its ID is the high `54 − 9j` bits of the `idx_tree` output from `H_msg`. The executor pins one class public key and one layer. The issuer certifies each fragment's subtree root off chain using the parent WOTS+ leaf. The fragment signing key holder assembles `R`, the FORS signature, and the lower XMSS signatures with the certified upper authentication chain. The executor applies its configured policy to the verified class member and uses the fragment ID to check the nonce, revocation status, and duress commitment. [Reference signer](../scripts/fragments/slh_fragments.py#L601) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L120)
 
@@ -10,7 +14,7 @@ Zero on-chain enrollment means deploying one policy configuration per class and 
 
 ### Signed request and verifier ABI
 
-The fragment signer signs the raw request encoding below using the Pure SLH-DSA context `glaux.slh-capability-fragment.v1`. The executor passes the context separately to the verifier, which applies the FIPS 205 Pure framing. The chain ID and executor address bind the signature to the deployment. [Request encoding](../examples/fragments/SlhFragmentPolicyExecutor.sol#L215) · [Verifier integration guide](INTEGRATION.md#abi-and-signing-inputs)
+The fragment signer signs the raw request encoding below using the Pure SLH-DSA context `glaux.slh-capability-fragment.v1`. The executor passes the context separately to the verifier, which applies the FIPS 205 Pure framing. The chain ID and executor address bind the signature to the deployment. [Request encoding](../examples/fragments/SlhFragmentPolicyExecutor.sol#L215) · [Verifier ABI reference](INTEGRATION.md#abi-and-signing-inputs)
 
 ```solidity
 abi.encodePacked(chainId, executor, nonce, to, value, tag, data)
@@ -57,20 +61,44 @@ Python grinding runs off chain and is independent of the EVM hardfork. Candidate
 
 The Python verifier matched **14/14** ACVP verdicts in the Pure `SLH-DSA-SHA2-128s` group. Both the Python and EVM verifiers accepted all four positive vectors and rejected **5/5** negative controls, covering `crossFragmentSplice`, `ungroundRandomizer`, `forsMutation`, `lowerXmssMutation`, and `wrongContext`. [ACVP checker](../scripts/fragments/slh_fragments.py#L730) · [Positive and negative tests](../test/fragments/SlhCapabilityFragments.t.sol#L209-L272)
 
-## Use Cases & Comparison Table
+## Use Cases & Honest Trade-offs
+
+Fragments fit experiments that need many delegates under one shared policy, where registering each key on chain is undesirable. They are a poor fit when each delegate needs its own budget, allowed targets or expiry.
+
+| Use case | What the executor provides | What it does not provide |
+| --- | --- | --- |
+| **Delegated spending class** | One class key and one native ETH policy for up to 512 fragments (`j=5`) or 262,144 fragments (`j=4`) | Per-fragment budgets, target or function allowlists, token limits, or request expiry |
+| **Agent pockets** | A separate signing key, nonce and revocation bit for each agent | A separate balance. One agent can spend the whole class budget. For isolated pockets, use one executor and one class key per agent. |
+| **Duress signal** | A signed `tag` that freezes the executor without reverting | Coercion resistance |
+| **Selective privacy** | No on-chain list of issued fragments. The duress fragment ID stays behind a salted commitment until it is used. | Anonymity. Each request reveals its fragment ID, and requests from the same fragment are linkable. |
+
+### Compared with other approaches
+
+| Approach | On-chain setup | Policy | Main cost |
+| --- | --- | --- | --- |
+| SLH-DSA capability fragments | One executor per class. No registration per fragment. | Shared by the class: per-call cap, period budget, revocation and duress freeze | Off-chain issuance and grinding, plus a 7,856 B signature on every request |
+| ERC-7579 session-key module | Install a module. Then register each grant, or carry an owner-signed grant with the request. | Set by the module. Can include targets, functions, amounts and expiry for each key. | Module trust and setup. ECDSA session keys have compact signatures and classical security only. [ERC-7579](https://eips.ethereum.org/EIPS/eip-7579) · [Wallet permissions](https://eips.ethereum.org/EIPS/eip-7715) |
+| Separate SLH-DSA keys | Register each 32 B public key, or authorize it with a signed grant | Independent for each key | Setup for each key, with the same signature size and a similar verification cost. Needs no grinding or issuer leaf tracking. |
+| Custom post-quantum signature extension | A new verifier | Explicit policy fields in the signature format | A separate security review, plus new verifier and signer support |
+| STARK-wrapped policy | A proof verifier | Can express richer rules. A zero-knowledge construction can hide witness data. | A prover and proof verification, with costs that depend on the statement. [STARK construction](https://starkware.co/wp-content/uploads/2022/05/STARK-paper.pdf) |
+
+If you need a few long-lived delegates with different permissions, separate keys are simpler. Fragments become useful when the number of delegates makes registration the bottleneck.
+
+### Limits to plan for
+
+- **The canonical ERC-4337 mempool will not carry these requests.** A UserOperation with the raw signature is at least **8,320 B**, above the **8,192 B** limit in ERC-7562. [Details](#scope-and-limitations)
+- **Zero enrollment still uses storage.** The executor stores class state: the budget period, the amount spent, the freeze flag and an optional root pin. Each fragment also writes a nonce slot on its first successful request. Revocation uses one bit per fragment, with 256 fragments in each storage word. [Executor storage](../examples/fragments/SlhFragmentPolicyExecutor.sol#L78-L89)
+- **Issuance is invisible on chain.** The executor cannot count issued fragments or detect a reused parent leaf. Anyone holding the class secret can authorize new fragments, so its compromise compromises the class.
+- **Budget windows and duress have hard limits.** The next section gives the exact bounds.
+- **Nothing here is audited.** The construction has no completed delegated-security proof.
+
+### Policy behavior in detail
 
 - **Duress or panic mode.** The signer puts the duress salt in the signed `tag`. When `keccak256(abi.encodePacked(tag, fragmentId))` matches the public `duressCommitment`, the executor freezes. The triggering request and every verified request while frozen consume a nonce, skip the target call and transfer no ETH. Normal and duress executions both emit [`FragmentExecuted`](../examples/fragments/SlhFragmentPolicyExecutor.sol#L91) with an indexed `fragmentId`. For the same nonce, target and value, the event fields match only when the signer reuses their normal fragment ID for duress. The fixture uses distinct IDs for A and C.
 
   **This mechanism provides no coercion resistance.** A coercer can choose the tag before signing. Anyone with the calldata can derive the fragment ID from the second return value of `fragmentOf(M, sig)` and check the commitment offline. Observers can also simulate the call or inspect gas use and the public `frozen` flag. [Duress check](../examples/fragments/SlhFragmentPolicyExecutor.sol#L237) · [Duress test](../test/fragments/SlhCapabilityFragments.t.sol#L406)
 - **Agent and session spending limits.** Fragments have separate nonces and revocation bits. They share a class budget for native ETH, so one fragment can spend the entire budget in a period, subject to the per-call cap. The executor uses fixed (tumbling) windows anchored at deployment. A class can spend up to `2 * periodBudget` across a boundary by exhausting one window just before it closes and the next just after it opens. To limit such bursts, the executor would need a different policy, such as a sliding window. [Spend accounting](../examples/fragments/SlhFragmentPolicyExecutor.sol#L248) · [Boundary test](../test/fragments/SlhCapabilityFragments.t.sol#L339)
 - **Policy class authorization.** `SlhFragmentPolicyExecutor` pins the class public key `pkCap` and passes it to the stateless `GlauxSlhVerifier` on each verification. A valid signature authorizes a class member without enrolling the fragment on chain. The request, class and fragment ID are public. [Pinned key](../examples/fragments/SlhFragmentPolicyExecutor.sol#L134) · [Verification call](../examples/fragments/SlhFragmentPolicyExecutor.sol#L163)
-
-| Approach | How the EVM checks policy | Trade-off |
-| --- | --- | --- |
-| SLH-DSA capability fragments | Verify a signature with the existing SLH-DSA verifier and derive class membership from its certified subtree. | No per-fragment registration. Off-chain issuance and grinding add signing work, and the full signature travels with each request. |
-| Classic ECDSA session keys | Verify the session signature and enforce a registered grant or an owner-signed permission. | Familiar, compact signatures and flexible permissions. A registered grant needs setup, while a signed grant can travel with the request. ECDSA supplies classical security. [Wallet permissions](https://eips.ethereum.org/EIPS/eip-7715) |
-| Custom post-quantum (PQ) signature extensions | Verify a new wire format or a policy-specific signature extension. | Explicit policy fields can avoid prefix grinding. The extension requires verifier and signing support and its own security review. |
-| STARK-wrapped policies | Verify a proof that a signature and policy checks satisfy a defined statement. | Can express richer predicates. A zero-knowledge construction can hide witness data. Requires a prover and on-chain proof verifier, with costs that depend on the statement and implementation. [STARK construction](https://starkware.co/wp-content/uploads/2022/05/STARK-paper.pdf) |
 
 ## Scope and limitations
 
@@ -84,7 +112,18 @@ The Python verifier matched **14/14** ACVP verdicts in the Pure `SLH-DSA-SHA2-12
 
 ## Exact Reproduction Commands
 
-Run from the repository root with Python 3.11 or later, Foundry 1.7.1, and Solidity 0.8.28 installed. Generate the vectors into the ignored cache and compare them byte for byte with the fixture used by Foundry. The metrics file records the local timings. [Python CLI](../scripts/fragments/slh_fragments.py#L1097) · [Foundry fragment profile](../test/fragments/foundry.fragments.toml)
+Run from the repository root with Python 3.11 or later, Foundry 1.7.1, and Solidity 0.8.28 installed.
+
+### Python vectors
+
+To check the committed vectors without regenerating them, run the same command as CI.
+
+```sh
+python3 scripts/fragments/slh_fragments.py --check-acvp \
+  --verify-vectors vectors/fragments/fragment_vectors.json
+```
+
+For a full reproduction, generate the vectors into the ignored cache and compare them byte for byte with the fixture used by Foundry. The metrics file records the local timings. [Python CLI](../scripts/fragments/slh_fragments.py#L1097) · [Foundry fragment profile](../test/fragments/foundry.fragments.toml)
 
 ```sh
 python3 scripts/fragments/slh_fragments.py --check-acvp
@@ -95,7 +134,9 @@ python3 scripts/fragments/slh_fragments.py \
 cmp vectors/fragments/fragment_vectors.json cache/fragments-docs/fragment_vectors.json
 ```
 
-Run both profiles from the repository root. Each grants read access to the committed vectors. The Osaka profile selects `hardfork = "osaka"` while keeping `evm_version = "prague"`. Check the `Execution hardfork` log and the gas measurements printed by `-vv`. To compare both forks with isolation enabled, repeat the Prague command with `--isolate`.
+### Foundry suite
+
+Each profile must report 21 passed and 0 skipped. Use these fragment profiles, because the root profiles cannot read the vectors and skip the tests that need them. The Osaka profile selects `hardfork = "osaka"` while keeping `evm_version = "prague"`. Check the `Execution hardfork` log and the gas measurements printed by `-vv`. To compare both forks with isolation enabled, repeat the Prague command with `--isolate`.
 
 ```sh
 FOUNDRY_CONFIG=test/fragments/foundry.fragments.toml \
@@ -108,3 +149,25 @@ python3 scripts/check_parity.py --out out
 python3 scripts/check_parity.py --out out-osaka
 cast sig 'verifyPure(bytes,bytes,bytes,bytes)'
 ```
+
+The last command prints `0x3187b2d4`. To reproduce only the gas table on Prague, select its test.
+
+```sh
+FOUNDRY_CONFIG=test/fragments/foundry.fragments.toml \
+  forge test --offline --match-path 'test/fragments/*' --match-test test_gasMeasurements \
+  --out out --cache-path cache/fragments-prague -vv
+```
+
+These tests in the [fragment suite](../test/fragments/SlhCapabilityFragments.t.sol) back the main claims.
+
+| Claim | Test |
+| --- | --- |
+| The verifier runtime matches the locked hash | `test_verifierIsUnmodified` |
+| Four positive vectors verify | `test_positiveVectorsVerifyOnUnmodifiedVerifier` |
+| Five negative controls fail | `test_negativeControlsRejectedByUnmodifiedVerifier` |
+| The per-call cap applies | `test_executorPerCallCapRejection` |
+| The budget is shared and resets at the window boundary | `test_executorPeriodBudgetRejection` |
+| A used nonce is rejected | `test_executorReplayRejected` |
+| Revoking one fragment leaves its sibling active | `test_executorBitmapRevocation` |
+| The duress tag freezes execution without moving ETH | `test_executorDuressSilentDecoyFreeze` |
+| The controller can withdraw while frozen | `test_accountCanWithdrawDuringFreezeAndPqRootRotation` |

@@ -1,4 +1,6 @@
-# Developer integration guide
+# ABI, gas and example reference
+
+For copy-paste setup through Solidity, ERC-7913 or npm, start with the [integration guide](INTEGRATION_GUIDE.md).
 
 `GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. Use them for testing and keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
 

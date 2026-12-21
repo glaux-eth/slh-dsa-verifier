@@ -1,0 +1,269 @@
+# Smart-account and wallet integration guide
+
+Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract, an ERC-7913 account, or a JavaScript or TypeScript client. The [ABI and gas reference](INTEGRATION.md) covers signing inputs, calldata costs and the other example contracts.
+
+**Unaudited. Use for testing only.** The published deployments are testnet candidates. [Security policy](../SECURITY.md)
+
+| Path | Use it when | Signed message |
+| --- | --- | --- |
+| [1. Direct `STATICCALL`](#1-direct-staticcall) | Your contract manages its own keys and message format | Any bytes, with a context of 0 to 255 bytes |
+| [2. ERC-7913 adapter](#2-erc-7913-adapter) | Your account or validator already accepts ERC-7913 signers | A 32-byte hash with an empty context |
+| [3. npm package](#3-javascript-and-typescript) | A wallet, backend or script checks signatures through `eth_call` | Any bytes, or a 32-byte message with an empty context |
+
+## Verifier reference
+
+| Property | Value |
+| --- | --- |
+| Testnet candidate address | `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` |
+| Chains | Ethereum Sepolia (`11155111`), Arbitrum Sepolia (`421614`), Base Sepolia (`84532`), OP Sepolia (`11155420`) |
+| Function | `verifyPure(bytes pk, bytes ctx, bytes m, bytes sig) returns (bool)` |
+| Selector | `0x3187b2d4` |
+| Runtime code hash | `0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039` |
+| Runtime size | 2,058 B |
+| Input lengths | Public key 32 B, context 0 to 255 B, signature 7,856 B |
+
+The Prague and Osaka profiles both compile for Prague and produce byte-identical bytecode, so one code hash covers both. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
+
+## 1. Direct `STATICCALL`
+
+### Check the deployment
+
+Set `SLH_RPC_URL` to one of the chains above. The last command must print the runtime code hash from the reference table.
+
+```sh
+export SLH_VERIFIER=0x8E54Ce06A80620061bf0c54251F5F888b800CAf9
+cast chain-id --rpc-url "$SLH_RPC_URL"
+cast keccak "$(cast code "$SLH_VERIFIER" --rpc-url "$SLH_RPC_URL")"
+```
+
+On any other chain, deploy the locked build yourself and check the same hash. [Locked build settings](INTEGRATION.md#install-and-deploy)
+
+### Call it from Solidity
+
+```sh
+forge install glaux-eth/slh-dsa-verifier@v0.1.0
+```
+
+Add this line to `remappings.txt` and compile with Solidity `0.8.28`.
+
+```text
+slh-dsa-verifier/=lib/slh-dsa-verifier/src/
+```
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity =0.8.28;
+
+import {ISlhDsaVerifier} from "slh-dsa-verifier/ISlhDsaVerifier.sol";
+
+contract SlhVerificationCaller {
+    bytes32 private constant VERIFIER_CODEHASH =
+        0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039;
+    address public immutable verifier;
+
+    constructor(address verifier_) {
+        require(verifier_.codehash == VERIFIER_CODEHASH, "unexpected verifier runtime");
+        verifier = verifier_;
+    }
+
+    function verify(bytes calldata pk, bytes calldata ctx, bytes calldata m, bytes calldata sig)
+        external
+        view
+        returns (bool)
+    {
+        (bool success, bytes memory result) = verifier.staticcall(
+            abi.encodeCall(ISlhDsaVerifier.verifyPure, (pk, ctx, m, sig))
+        );
+        return success && result.length == 32 && abi.decode(result, (uint256)) == 1;
+    }
+}
+```
+
+The verifier has no administrator, storage or upgrade mechanism, so checking its code hash in the constructor is enough.
+
+### Handle the result
+
+| Outcome | Meaning |
+| --- | --- |
+| Returns `true` | The signature is valid for this key, context and message. |
+| Returns `false` | The signature does not match, or an input has the wrong length. |
+| Reverts | Malformed ABI data, a failed SHA-256 call or too little gas. Treat it as a failed verification. |
+
+A `true` result says nothing about authorization. Your contract must choose the authorized key and bind the signed message to the chain, the account, the action and a nonce.
+
+## 2. ERC-7913 adapter
+
+[`Erc7913SlhVerifier`](../examples/Erc7913SlhVerifier.sol) implements [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) on top of the shared verifier.
+
+```solidity
+function verify(bytes calldata key, bytes32 hash, bytes calldata signature) external view returns (bytes4);
+```
+
+| Property | Value |
+| --- | --- |
+| Valid signature | Returns `0x024ad318`, the `verify` selector |
+| Invalid signature | Returns `0xffffffff` |
+| ERC-165 | `supportsInterface` returns `true` for `0x024ad318` and `0x01ffc9a7` |
+| Key | 32-byte SLH-DSA public key |
+| Signer encoding | `adapterAddress \|\| publicKey`, 20 + 32 bytes |
+
+### Deploy the adapter
+
+There is no published adapter address. The adapter is on `main`, outside the `v0.1.0` release and the audit scope. Deploy it on a chain that already has the verifier. The third argument, `address(0)`, disables native precompile calls.
+
+```sh
+git clone https://github.com/glaux-eth/slh-dsa-verifier.git
+cd slh-dsa-verifier
+forge create examples/Erc7913SlhVerifier.sol:Erc7913SlhVerifier \
+  --rpc-url "$SLH_RPC_URL" --account "$DEPLOYER_ACCOUNT" --broadcast \
+  --constructor-args \
+  0x8E54Ce06A80620061bf0c54251F5F888b800CAf9 \
+  0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039 \
+  0x0000000000000000000000000000000000000000
+```
+
+### Encode the signer and check a signature
+
+One adapter serves any number of keys, because the key is part of the signer bytes.
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity =0.8.28;
+
+interface IERC7913SignatureVerifier {
+    function verify(bytes calldata key, bytes32 hash, bytes calldata signature) external view returns (bytes4);
+}
+
+contract Erc7913SlhConsumer {
+    IERC7913SignatureVerifier public immutable adapter;
+
+    constructor(IERC7913SignatureVerifier adapter_) {
+        adapter = adapter_;
+    }
+
+    /// @notice Signer bytes to register in an ERC-7913 account.
+    function encodeSigner(bytes32 publicKey) external view returns (bytes memory) {
+        return abi.encodePacked(address(adapter), publicKey);
+    }
+
+    function isValid(bytes32 publicKey, bytes32 hash, bytes calldata signature) external view returns (bool) {
+        return adapter.verify(abi.encodePacked(publicKey), hash, signature)
+            == IERC7913SignatureVerifier.verify.selector;
+    }
+}
+```
+
+### Connect it to your account
+
+This repository tests the adapter alone. It has no OpenZeppelin, Safe or Kernel dependency, so test the full flow against the account version you use.
+
+| Account stack | How to connect |
+| --- | --- |
+| OpenZeppelin `SignerERC7913` (`AccountERC7913`-style accounts) | Set the 52-byte signer as the account's signer. [OpenZeppelin signers](https://docs.openzeppelin.com/contracts/5.x/api/utils/cryptography) |
+| OpenZeppelin `MultiSignerERC7913` | Add the 52-byte signer to the signer set, then encode the combined signature as your OpenZeppelin release specifies. |
+| ERC-7579 accounts, including Kernel | Install a validator that accepts ERC-7913 signers and configure it with the 52-byte signer. The adapter is not a module and cannot be installed directly. [ERC-7579 signature validator](https://docs.openzeppelin.com/community-contracts/api/account#ERC7579Signature) |
+| Safe | Safe owners are addresses, and the adapter does not implement ERC-1271. Register [`SafeSlhSignerExample`](../examples/SafeSlhSignerExample.sol) as a contract owner instead. [Safe setup](INTEGRATION.md#safe-contract-signer) |
+
+[`Erc7579SlhValidatorExample`](../examples/Erc7579SlhValidatorExample.sol) shows validation hooks that call the verifier without ERC-7913. It omits the module lifecycle functions, so complete those before installing it. [Validator setup](INTEGRATION.md#erc-7579-validator-hooks)
+
+### Sign the right hash
+
+Sign the raw 32-byte hash that the account passes to `verify`, in Pure mode with an empty context. Some accounts wrap the original hash first, for example with ERC-7739. The adapter adds no domain separation, so the hash must already bind the chain and account. Use a dedicated SLH-DSA key.
+
+### Optional native precompile
+
+Leave the precompile argument at `address(0)` unless your chain has a finalized precompile that takes `publicKey || signature || hash` and returns a 32-byte `0` or `1`. The adapter trusts that answer, so an incorrect target can accept invalid signatures.
+
+| Condition | Result |
+| --- | --- |
+| Wrong key or signature length, or a changed verifier code hash | `0xffffffff`, with no verification call |
+| Native call returns exactly 32 bytes containing `1` or `0` | Final accept or reject |
+| Native call fails, returns another length, or returns a value above `1` | Falls back to the Solidity verifier |
+| Target is zero or has gained code, or 1,505,000 gas or less remains | Skips the native call and uses the Solidity verifier |
+| Solidity verifier reverts | `0xffffffff` |
+
+The adapter forwards at most 25,000,000 gas to the native call and holds back 1,505,000 for the fallback and call overhead. The [adapter tests](../test/Erc7913SlhVerifier.t.sol) cover these cases. They mock native verdicts, because no real SLH-DSA precompile is available in the test environment.
+
+```sh
+forge test --offline --match-path test/Erc7913SlhVerifier.t.sol
+```
+
+## 3. JavaScript and TypeScript
+
+[`@glaux-eth/slh-dsa-verifier@0.1.0`](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier) is an ESM package with TypeScript declarations and zero runtime dependencies. It encodes calls and decodes results. It does not generate keys or sign.
+
+```sh
+npm i @glaux-eth/slh-dsa-verifier
+```
+
+| Function | Argument order |
+| --- | --- |
+| `encodeVerifyMessage32Calldata` | `(publicKey, message32, signature)`, empty context |
+| `encodeVerifyPureCalldata` | `(publicKey, context, message, signature)` |
+| `decodeVerifyPureReturn` | `(returnData)` |
+
+This function works with any EIP-1193 provider. It checks the chain and the deployed bytecode before it sends the `eth_call`.
+
+```ts
+import {
+  CANONICAL_CANDIDATE_ADDRESS,
+  GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE,
+  TESTNET_CANDIDATE_CHAIN_IDS,
+  decodeVerifyPureReturn,
+  encodeVerifyMessage32Calldata,
+  type BytesLike,
+} from "@glaux-eth/slh-dsa-verifier";
+
+interface Eip1193Provider {
+  request(args: { method: string; params?: unknown[] }): Promise<unknown>;
+}
+
+export async function verifyMessage32(
+  provider: Eip1193Provider,
+  publicKey: BytesLike,
+  message32: BytesLike,
+  signature: BytesLike,
+): Promise<boolean> {
+  const chainId = await provider.request({ method: "eth_chainId" });
+  if (
+    typeof chainId !== "string" ||
+    !/^0x[0-9a-f]+$/i.test(chainId) ||
+    !TESTNET_CANDIDATE_CHAIN_IDS.some((id) => id === Number(chainId))
+  ) {
+    throw new Error("Unsupported testnet chain ID");
+  }
+
+  const code = await provider.request({
+    method: "eth_getCode",
+    params: [CANONICAL_CANDIDATE_ADDRESS, "latest"],
+  });
+  if (
+    typeof code !== "string" ||
+    code.toLowerCase() !== GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE.toLowerCase()
+  ) {
+    throw new Error("Unexpected verifier runtime bytecode");
+  }
+
+  const data = encodeVerifyMessage32Calldata(publicKey, message32, signature);
+  const returnData = await provider.request({
+    method: "eth_call",
+    params: [{ to: CANONICAL_CANDIDATE_ADDRESS, data }, "latest"],
+  });
+  if (typeof returnData !== "string") {
+    throw new Error("Unexpected eth_call response");
+  }
+  return decodeVerifyPureReturn(returnData);
+}
+```
+
+Byte arguments accept `Uint8Array` or `0x`-prefixed hex. Malformed input throws `TypeError`, and a wrong length throws `RangeError`. Treat any thrown error or failed call as a failed verification. For a nonempty context or a message of another length, use `encodeVerifyPureCalldata`. [Package README](../packages/npm/README.md)
+
+These checks trust the RPC endpoint. A dishonest endpoint can return the expected bytecode and a false verdict, so use a node you trust.
+
+## Before you integrate
+
+- **Budget gas for the full transaction.** For a 32-byte message, the call uses 8,196 B of calldata and 826,860 gas inside the verifier. A standalone transaction is estimated at 975,456 gas. Account logic and L2 data fees are extra. [Calldata and gas](INTEGRATION.md#calldata-and-gas)
+- **Do not rely on the canonical ERC-4337 mempool.** A UserOperation carrying the raw signature is at least 8,320 B, above the 8,192 B limit in ERC-7562. Solidity verification also exceeds the 500,000 verification gas limit. Use a regular transaction through a relayer, or a bundler that explicitly accepts both.
+- **Check lengths before broadcasting.** A transaction with a malformed signature still pays for about 8 KB of calldata.
+- **Remove classical bypasses.** An ECDSA owner, module or recovery path that can still act alone leaves the account with classical security.
+- **Test rejection as well as acceptance.** Cover a changed message, key and signature, the wrong chain and a replayed nonce.
