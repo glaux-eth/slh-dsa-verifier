@@ -76,16 +76,16 @@ verifyBytecode(pkg.GLAUX_SLH_VERIFIER_RUNTIME_BYTECODE, "runtime", lock);
 verifyBytecode(pkg.GLAUX_SLH_VERIFIER_CREATION_BYTECODE, "initcode", lock);
 assert.equal(pkg.CANONICAL_CANDIDATE_ADDRESS, "0x8E54Ce06A80620061bf0c54251F5F888b800CAf9");
 const lockedDeployments = Object.values(lock.testnet_deployments);
-const additionalTestnetChainIds = [11155420]; // OP Sepolia
-const expectedChainIds = new Set([
-  ...lockedDeployments.map(({ chain_id }) => chain_id),
-  ...additionalTestnetChainIds,
-]);
+const expectedChainIds = lockedDeployments.map(({ chain_id }) => chain_id);
+assert.ok(expectedChainIds.length > 0, "Missing testnet deployments");
+assert.ok(Array.isArray(pkg.TESTNET_CANDIDATE_CHAIN_IDS), "Expected an array of testnet chain IDs");
+assert.ok(expectedChainIds.every((id) => Number.isSafeInteger(id) && id > 0), "Invalid locked chain ID");
+assert.equal(new Set(expectedChainIds).size, expectedChainIds.length, "Duplicate locked chain ID");
 const byChainId = (a, b) => a - b;
 assert.deepEqual(
   [...pkg.TESTNET_CANDIDATE_CHAIN_IDS].sort(byChainId),
-  [...expectedChainIds].sort(byChainId),
-  "Testnet candidate chain IDs must match the parity lock and allowlist",
+  expectedChainIds.sort(byChainId),
+  "Testnet candidate chain IDs must match the parity lock exactly",
 );
 for (const { address, canonical } of lockedDeployments) {
   assert.equal(address, pkg.CANONICAL_CANDIDATE_ADDRESS);

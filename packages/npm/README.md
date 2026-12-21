@@ -72,7 +72,7 @@ The shared candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` and
 | Ethereum Sepolia | 11155111 | Recorded in the parity lock |
 | Arbitrum Sepolia | 421614 | Recorded in the parity lock |
 | Base Sepolia | 84532 | Recorded in the parity lock |
-| OP Sepolia | 11155420 | Deployed, not yet recorded in the parity lock |
+| OP Sepolia | 11155420 | Recorded in the parity lock |
 
 ## Development
 

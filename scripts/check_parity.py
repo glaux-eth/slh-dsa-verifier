@@ -38,6 +38,25 @@ def check_profiles(compiler):
             check_equal(f"{filename}: {key}", profile.get(key), value)
 
 
+def check_testnets(deployments):
+    locked = [entry["chain_id"] for entry in deployments.values()]
+    # Read the actual export so formatting and declaration order do not affect parity.
+    script = (
+        "import { TESTNET_CANDIDATE_CHAIN_IDS } from './packages/npm/src/index.mjs';"
+        "console.log(JSON.stringify(TESTNET_CANDIDATE_CHAIN_IDS));"
+    )
+    exported = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True
+    ))
+    for label, ids in (("parity lock", locked), ("npm", exported)):
+        if not isinstance(ids, list) or not ids or any(type(i) is not int or i <= 0 for i in ids):
+            raise ValueError(f"{label}: expected a list of positive integer chain IDs")
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"{label}: duplicate testnet chain ID")
+    check_equal("npm testnet chain IDs", sorted(exported), sorted(locked))
+    print(f"Verified {len(locked)} testnet chain IDs against the npm export.")
+
+
 def check_vectors(locked_hashes):
     manifest_path = VECTOR_DIR / "MANIFEST.json"
     check_equal("ACVP manifest SHA-256", sha256(manifest_path), locked_hashes[manifest_path.name])
@@ -119,6 +138,7 @@ def main():
         interface = "src/ISlhDsaVerifier.sol"
         check_equal(f"{interface} SHA-256", sha256(ROOT / interface), lock["interface_sha256"])
         check_profiles(lock["compiler"])
+        check_testnets(lock["testnet_deployments"])
         count = check_vectors(lock["acvp_file_sha256"])
         print(f"Verified verifier and interface SHA-256, compiler settings, and {count} ACVP file hashes.")
 
