@@ -2,7 +2,7 @@
 
 Verify post-quantum signatures on chain from wallets, smart accounts and protocols. `GlauxSlhVerifier` implements FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) in Solidity using the SHA-256 precompile. [FIPS 205 standard](https://doi.org/10.6028/NIST.FIPS.205)
 
-**2,058 B runtime · 127 SLOC · 0 storage slots · Prague == Osaka bytecode parity.** [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
+**2,058 B runtime · 127 SLOC · 0 storage slots · Identical bytecode on Prague and Osaka.** [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
 
 **Unaudited. Use for testing only.** [Security policy](SECURITY.md) · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
 
@@ -25,7 +25,7 @@ forge install glaux-eth/slh-dsa-verifier@v0.1.0
 
 Use exactly Solidity `0.8.28` and add `slh-dsa-verifier/=lib/slh-dsa-verifier/src/` to your Foundry remappings.
 
-Pass the constructor a [testnet candidate](#testnet-deployments), or deploy the [locked build](docs/INTEGRATION.md#install-and-deploy) once on your test chain. The constructor pins the exact runtime code hash.
+Pass the constructor a [testnet candidate](#testnet-deployments), or deploy the [locked build](docs/INTEGRATION.md#install-and-deploy) once on your test chain. The constructor checks the verifier's runtime code hash at deployment.
 
 ```solidity
 // SPDX-License-Identifier: MIT
@@ -53,7 +53,7 @@ contract Example {
 }
 ```
 
-Pass the raw message and the same context the signer used, which can be empty. A signature mismatch or invalid input length returns `false`. A failed SHA-256 call or exhausted gas can revert. Treat a revert as a failed verification.
+Pass the raw message and the same context the signer used, which can be empty. A signature mismatch or invalid input length returns `false`. A failed SHA-256 call or exhausted gas can revert. Treat a revert as a failed verification. For authorization, check the key against your account's policy and bind the message to the chain, account, action and nonce.
 
 For local tests, compile the verifier with the [locked build profile](foundry.toml), import `GlauxSlhVerifier` from `slh-dsa-verifier/GlauxSlhVerifier.sol`, and deploy it once in the test setup.
 
@@ -65,18 +65,18 @@ Example consumer = new Example(localVerifier);
 ### JavaScript and TypeScript
 
 ```sh
-npm i @glaux-eth/slh-dsa-verifier
+npm i @glaux-eth/slh-dsa-verifier@0.1.0
 ```
 
 The ESM package includes the ABI, locked bytecode, code hashes, TypeScript declarations and calldata helpers. It has zero runtime dependencies. The guide shows how to check the chain and deployed bytecode before an `eth_call`. [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) · [Package README](packages/npm/README.md)
 
 ### ERC-7913 adapter
 
-`Erc7913SlhVerifier` implements `IERC7913SignatureVerifier` for `AccountERC7913`-style accounts built with OpenZeppelin `SignerERC7913` or `MultiSignerERC7913`, and for ERC-7579 validators that accept ERC-7913 signers. The signer is `adapterAddress || publicKey` (20 + 32 bytes). [Adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) · [Adapter source](examples/Erc7913SlhVerifier.sol)
+`Erc7913SlhVerifier` implements `IERC7913SignatureVerifier` for accounts built with OpenZeppelin `SignerERC7913` or `MultiSignerERC7913`, and for ERC-7579 validators that accept ERC-7913 signers. Deploy the adapter from `main` separately. The signer is `adapterAddress || publicKey` (20 + 32 bytes). [Adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) · [Adapter source](examples/Erc7913SlhVerifier.sol)
 
 ### Other examples
 
-These examples are unaudited. They are on `main` and work with the frozen `v0.1.0` verifier. [All examples](examples/README.md)
+Use the [examples on `main`](examples/README.md) with the frozen `v0.1.0` verifier. The examples are unaudited. The Safe and rescue examples bundled with the tag use older signing formats.
 
 - [Safe contract signer](examples/SafeSlhSignerExample.sol) supports ERC-1271 and the legacy Safe bytes overload.
 - [EIP-7702 rescue delegate](examples/Eip7702SlhDelegateExample.sol) allows a one-time native ETH sweep.
@@ -177,9 +177,7 @@ Report vulnerabilities through [GitHub Security Advisories](https://github.com/g
 
 ## Attribution
 
-Author: Samuele Martinalli ([@bernalli](https://github.com/bernalli))
-
-AI tools assisted with implementation and review.
+Written by Samuele Martinalli ([@bernalli](https://github.com/bernalli)).
 
 Released under the [MIT license](LICENSE). See [NOTICE](NOTICE) for source and test data attribution.
 

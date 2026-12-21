@@ -2,7 +2,7 @@
 
 For copy-paste setup through Solidity, ERC-7913 or npm, start with the [integration guide](INTEGRATION_GUIDE.md).
 
-`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. Use them for testing and keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
+`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. The [testnet deployments](../README.md#testnet-deployments) are candidates (`canonical: false`). Keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
 
 ## Install and deploy
 
@@ -97,13 +97,13 @@ The figures below use `openssl-message-32`, a 32-byte message with an empty cont
 
 Estimate gas against the actual signed payload and the full account transaction. The EIP-7623 floor applies to the outer transaction's complete calldata. Include any separate data fee charged by the target L2. [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) · [Example L2 fee model](https://docs.optimism.io/op-stack/transactions/fees)
 
-**Pre-check invalid lengths before broadcasting.** Length rejections (`pk != 32 B`, `ctx > 255 B`, or `sig != 7,856 B`) exit early in ~4,944–4,993 execution gas inside `verifyPure`, while a plain outer transaction carrying malformed ~8 KB calldata still pays the full EIP-7623 floor (for example, `350,380` gas on a 256-byte context case). Validate input lengths locally and pre-check transactions with `eth_call` before broadcasting.
+**Check input lengths before broadcasting.** In the [benchmark data](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/gas.csv), `verifyPure` rejected invalid key lengths in 1,263 gas, invalid signature lengths in 1,277 gas and oversized contexts in 1,288 gas. Those figures cover only the verifier frame. The 256-byte context in `ctxneg-255-extended-00` still incurs a standalone transaction floor of 350,380 gas. Validate lengths locally and simulate the transaction with `eth_call`.
 
 **ERC-4337 canonical mempool.** ERC-7562 `LIM-060` requires `verificationGasLimit` to be strictly below `500,000`. The Solidity verifier frame alone exceeds that cap. `LIM-010` also limits the entire ABI-encoded packed UserOperation to `8,192` bytes. A `PackedUserOperation` carrying the raw 7,856-byte signature already occupies 8,320 bytes when encoded as a single ABI argument, even with empty `initCode`, `callData`, and `paymasterAndData`. Use a native transaction path outside ERC-4337 validation, such as a relayer calling an account entry point in a regular transaction, or use a chain-supported native precompile as the verification path where the bundler accepts it and the full operation meets both limits. A native precompile reduces verification gas. Meeting the size cap also requires a different signature transport. Any path that can fall back to the Solidity verifier needs a budget outside the canonical validation cap. [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337) · [ERC-7562 limitations](https://eips.ethereum.org/EIPS/eip-7562#limitations)
 
 ## Integration examples
 
-All four example constructors check the verifier deployment's code hash against the locked `GlauxSlhVerifier` v0.1.0 runtime hash. [Parity lock](../parity.lock.json)
+Use the [example sources on `main`](../examples/README.md) for the instructions below. All four constructors check the verifier against the [locked `v0.1.0` runtime hash](../parity.lock.json). The examples bundled with the `v0.1.0` tag lack that check. The tagged Safe signer uses a different digest and context, and the tagged rescue delegate has a different `sweep` interface and signing format.
 
 ### Safe contract signer
 

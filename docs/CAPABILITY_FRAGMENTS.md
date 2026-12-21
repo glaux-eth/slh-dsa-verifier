@@ -4,7 +4,7 @@
 
 SLH-DSA capability fragments let many delegated keys sign under one class public key. Each delegate produces a standard FIPS 205 `SLH-DSA-SHA2-128s` (SPHINCS+) signature, and the unmodified `GlauxSlhVerifier` accepts it. A policy executor derives the delegate's fragment ID from the signature and applies spending limits, a nonce, revocation and an optional duress freeze.
 
-**Unaudited research. Use on testnets only.** See [use cases and trade-offs](#use-cases--honest-trade-offs), [measurements](#verified-measurements-prague--osaka) and [reproduction commands](#exact-reproduction-commands).
+**Unaudited research. Use on testnets only.** The shared verifier deployments are candidates (`canonical: false`). See [use cases and trade-offs](#use-cases--honest-trade-offs), [measurements](#verified-measurements-prague--osaka) and [reproduction commands](#exact-reproduction-commands).
 
 To land in its assigned fragment, the signer searches keyed `R = PRF_msg` candidates. The executor recovers the fragment ID with `fragmentOf`. [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol) · [Gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564)
 
@@ -14,21 +14,27 @@ Zero on-chain enrollment means deploying one policy configuration per class and 
 
 ### Signed request and verifier ABI
 
-The fragment signer signs the raw request encoding below using the Pure SLH-DSA context `glaux.slh-capability-fragment.v1`. The executor passes the context separately to the verifier, which applies the FIPS 205 Pure framing. The chain ID and executor address bind the signature to the deployment. [Request encoding](../examples/fragments/SlhFragmentPolicyExecutor.sol#L215) · [Verifier ABI reference](INTEGRATION.md#abi-and-signing-inputs)
+Sign the bytes returned by `executionMessage(req)` using the Pure SLH-DSA context `glaux.slh-capability-fragment.v1`. The executor passes the context separately to the verifier, which applies the FIPS 205 Pure framing. The chain ID and executor address bind the signature to the deployment. When encoding off chain, follow the packed order below. The [`Request` struct](../examples/fragments/SlhFragmentPolicyExecutor.sol#L51-L57) declares the fields in a different order. [Request encoding](../examples/fragments/SlhFragmentPolicyExecutor.sol#L215) · [Verifier ABI reference](INTEGRATION.md#abi-and-signing-inputs)
 
 ```solidity
-abi.encodePacked(chainId, executor, nonce, to, value, tag, data)
+function executionMessage(Request calldata req) public view returns (bytes memory) {
+    return abi.encodePacked(block.chainid, address(this), req.nonce, req.to, req.value, req.tag, req.data);
+}
 ```
 
 | Field | Solidity type |
 | --- | --- |
-| `chainId`, `value` | `uint256` |
-| `executor`, `to` | `address` |
-| `nonce` | `uint64` |
-| `tag` | `bytes32` |
-| `data` | `bytes` |
+| `block.chainid` | `uint256` |
+| `address(this)` (executor) | `address` |
+| `req.nonce` | `uint64` |
+| `req.to` | `address` |
+| `req.value` | `uint256` |
+| `req.tag` | `bytes32` |
+| `req.data` | `bytes` |
 
-The verifier entry point is `verifyPure(bytes,bytes,bytes,bytes)` with selector `0x3187b2d4`. Pass the class public key (`PK.seed || PK.root`), context, encoded request, and raw signature in that order. For the encoded request `M`, `(idxTree, fragmentId) = fragmentOf(M, sig)` derives both indices from the signature randomizer, public key, and framed message. Treat the ID as authenticated only after `verifyPure` succeeds. [Verifier interface](../src/ISlhDsaVerifier.sol) · [Fragment extraction](../examples/fragments/SlhFragmentPolicyExecutor.sol#L223)
+The verifier entry point is `verifyPure(bytes,bytes,bytes,bytes)` with selector `0x3187b2d4`. Pass the class public key (`PK.seed || PK.root`), context, encoded request, and raw signature in that order. For the encoded request `M`, `(idxTree, fragmentId) = fragmentOf(M, sig)` derives both indices from the signature randomizer, public key, and framed message. Treat the ID as authenticated only when `verifyPure` returns `true`. [Verifier interface](../src/ISlhDsaVerifier.sol) · [Fragment extraction](../examples/fragments/SlhFragmentPolicyExecutor.sol#L223)
+
+Set `Config.verifierCodehash` to `runtime_keccak` from the [parity lock](../parity.lock.json). The executor checks the deployed code against the hash you supply at construction and before each execution. It has no built-in copy of the locked hash. For ordinary spends, the target must differ from the zero address, the executor and the controller. [Execution checks](../examples/fragments/SlhFragmentPolicyExecutor.sol#L154-L176)
 
 ## Verified Measurements (Prague & Osaka)
 
@@ -102,7 +108,7 @@ If you need a few long-lived delegates with different permissions, separate keys
 
 ## Scope and limitations
 
-- **Research status.** Use this unaudited PoC for testnet and research only. The parity lock marks the verifier deployments `canonical: false`. The fixture keys derive from public test inputs, and the construction has no completed delegated-security proof. The ACVP check covers Pure signature verification. [Parity lock](../parity.lock.json) · [Research scope](../research/capability-fragments/README.md#scope-boundaries-and-limitations)
+- **Research status.** The fixture keys derive from public test inputs. Never use them to protect funds. The ACVP check covers Pure signature verification. The delegation scheme has no completed security proof. [Deployment records](../README.md#testnet-deployments) · [Research scope](../research/capability-fragments/README.md#scope-boundaries-and-limitations)
 - **Direct issuance only.** In v1, subordinate delegation is forbidden and out of scope. The fragment signing key holder generates its subtree and each fragment signature. The class issuer directly certifies each subtree once and must prevent reuse of its parent WOTS+ leaf across restarts. The PoC tracks issued IDs in memory. Reserve the class key for issuing fragments, since ordinary signing could reuse a parent leaf that already certified a fragment. [Issuer](../scripts/fragments/slh_fragments.py#L544) · [Signer](../scripts/fragments/slh_fragments.py#L601)
 - **FORS binding and grinding cost.** `H_msg` derives the FORS message digest and the tree and leaf coordinates from `R`, the public key, and the framed request. Verification reconstructs the FORS public key at those coordinates and authenticates it through the hypertree. Changing `R` or the request can change both the FORS digest and the coordinates, so a candidate prefix alone cannot authorize an execution. For `s_j = 54 − 9j` prefix bits, a uniformly distributed candidate hits a specified fragment with probability `2^-s_j`. The expected search is $2^{s_j}$ candidates, or $2^{s_j+1}$ if the design also fixes an independent digest bit. The v1 duress signal uses the signed `tag` commitment, so the measured grind covers the prefix alone. `j=5` needs 512 candidates on average and `j=4` needs 262,144. Dropping another layer would add nine prefix bits and multiply the expected work by 512, which puts `j=4` and `j=5` at the practical bounds explored here. [Digest and index derivation](../scripts/fragments/slh_fragments.py#L216-L226) · [FORS and hypertree verification](../scripts/fragments/slh_fragments.py#L491) · [Candidate search](../scripts/fragments/slh_fragments.py#L664)
 - **Keyed randomizer.** Every candidate must be `R_i = PRF_msg(SK.prf_f, addrnd_i, M')`. The signer derives `addrnd_i` from a secret key and the candidate counter, and `M'` is the Pure-framed request. Keep the counter inside that keyed derivation and use the `PRF_msg` output as `R_i`. The verifier authenticates the resulting signature and has no access to the signing secrets needed to check how the signer derived `R`. [Candidate generation](../scripts/fragments/slh_fragments.py#L658) · [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)

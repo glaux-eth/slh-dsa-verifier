@@ -2,7 +2,7 @@
 
 Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract, an ERC-7913 account, or a JavaScript or TypeScript client. The [ABI and gas reference](INTEGRATION.md) covers signing inputs, calldata costs and the other example contracts.
 
-**Unaudited. Use for testing only.** The published deployments are testnet candidates. [Security policy](../SECURITY.md)
+**Unaudited. Use for testing only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md)
 
 | Path | Use it when | Signed message |
 | --- | --- | --- |
@@ -16,19 +16,19 @@ Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract,
 | --- | --- |
 | Testnet candidate address | `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9` |
 | Chains | Ethereum Sepolia (`11155111`), Arbitrum Sepolia (`421614`), Base Sepolia (`84532`), OP Sepolia (`11155420`) |
-| Function | `verifyPure(bytes pk, bytes ctx, bytes m, bytes sig) returns (bool)` |
+| Function | `function verifyPure(bytes calldata pk, bytes calldata ctx, bytes calldata m, bytes calldata sig) external view returns (bool)` |
 | Selector | `0x3187b2d4` |
 | Runtime code hash | `0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039` |
 | Runtime size | 2,058 B |
 | Input lengths | Public key 32 B, context 0 to 255 B, signature 7,856 B |
 
-The Prague and Osaka profiles both compile for Prague and produce byte-identical bytecode, so one code hash covers both. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
+Both profiles compile for Prague and produce the same runtime code hash. The parity lock records the first three testnets. The upstream manifest records OP Sepolia at the same address. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
 
 ## 1. Direct `STATICCALL`
 
 ### Check the deployment
 
-Set `SLH_RPC_URL` to one of the chains above. The last command must print the runtime code hash from the reference table.
+Set `SLH_RPC_URL` to a trusted endpoint for your testnet. Check that the chain ID matches the intended network and that the last command prints the runtime code hash from the reference table.
 
 ```sh
 export SLH_VERIFIER=0x8E54Ce06A80620061bf0c54251F5F888b800CAf9
@@ -36,7 +36,7 @@ cast chain-id --rpc-url "$SLH_RPC_URL"
 cast keccak "$(cast code "$SLH_VERIFIER" --rpc-url "$SLH_RPC_URL")"
 ```
 
-On any other chain, deploy the locked build yourself and check the same hash. [Locked build settings](INTEGRATION.md#install-and-deploy)
+On another test chain, deploy the locked build yourself and check the same hash. [Locked build settings](INTEGRATION.md#install-and-deploy)
 
 ### Call it from Solidity
 
@@ -79,15 +79,17 @@ contract SlhVerificationCaller {
 }
 ```
 
-The verifier has no administrator, storage or upgrade mechanism, so checking its code hash in the constructor is enough.
+The constructor checks the verifier once. The locked verifier has no administrator, storage or upgrade mechanism.
 
 ### Handle the result
 
-| Outcome | Meaning |
+| Verifier call | Result from `SlhVerificationCaller.verify` |
 | --- | --- |
-| Returns `true` | The signature is valid for this key, context and message. |
-| Returns `false` | The signature does not match, or an input has the wrong length. |
-| Reverts | Malformed ABI data, a failed SHA-256 call or too little gas. Treat it as a failed verification. |
+| Returns `true` | `true`. The signature matches the key, context and message. |
+| Returns `false` | `false`. The signature does not match or an input length is invalid. |
+| Reverts, runs out of gas or returns malformed data | `false`, provided the caller has enough gas to finish. |
+
+Malformed calldata or insufficient gas can still make the caller itself revert. Treat a revert as a failed verification. The [README example](../README.md#quickstart) uses a high-level Solidity call that propagates verifier reverts.
 
 A `true` result says nothing about authorization. Your contract must choose the authorized key and bind the signed message to the chain, the account, the action and a nonce.
 
@@ -109,7 +111,7 @@ function verify(bytes calldata key, bytes32 hash, bytes calldata signature) exte
 
 ### Deploy the adapter
 
-There is no published adapter address. The adapter is on `main`, outside the `v0.1.0` release and the audit scope. Deploy it on a chain that already has the verifier. The third argument, `address(0)`, disables native precompile calls.
+The adapter is on `main`, outside the `v0.1.0` release and the audit scope. The candidate address above belongs to the underlying verifier. After [checking that deployment](#check-the-deployment), deploy the adapter on the same testnet and record its address for the signer. The third argument, `address(0)`, disables native precompile calls.
 
 ```sh
 git clone https://github.com/glaux-eth/slh-dsa-verifier.git
@@ -124,7 +126,7 @@ forge create examples/Erc7913SlhVerifier.sol:Erc7913SlhVerifier \
 
 ### Encode the signer and check a signature
 
-One adapter serves any number of keys, because the key is part of the signer bytes.
+Pass the deployed adapter to the consumer's constructor. One adapter serves any number of keys. Register the full 52-byte signer with the account and pass only the 32-byte key to `verify`.
 
 ```solidity
 // SPDX-License-Identifier: MIT
@@ -182,7 +184,7 @@ Leave the precompile argument at `address(0)` unless your chain has a finalized 
 | Target is zero or has gained code, or 1,505,000 gas or less remains | Skips the native call and uses the Solidity verifier |
 | Solidity verifier reverts | `0xffffffff` |
 
-The adapter forwards at most 25,000,000 gas to the native call and holds back 1,505,000 for the fallback and call overhead. The [adapter tests](../test/Erc7913SlhVerifier.t.sol) cover these cases. They mock native verdicts, because no real SLH-DSA precompile is available in the test environment.
+The constructor rejects a precompile address that already has code. After building the 7,920-byte payload, the adapter subtracts 1,500,000 gas for fallback and 5,000 for overhead from the available gas. It caps the native call at 25,000,000 gas. The [adapter tests](../test/Erc7913SlhVerifier.t.sol) mock native verdicts and use the EVM's modular exponentiation precompile to test fallback after gas exhaustion.
 
 ```sh
 forge test --offline --match-path test/Erc7913SlhVerifier.t.sol
@@ -193,7 +195,7 @@ forge test --offline --match-path test/Erc7913SlhVerifier.t.sol
 [`@glaux-eth/slh-dsa-verifier@0.1.0`](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier) is an ESM package with TypeScript declarations and zero runtime dependencies. It encodes calls and decodes results. It does not generate keys or sign.
 
 ```sh
-npm i @glaux-eth/slh-dsa-verifier
+npm i @glaux-eth/slh-dsa-verifier@0.1.0
 ```
 
 | Function | Argument order |
@@ -202,7 +204,7 @@ npm i @glaux-eth/slh-dsa-verifier
 | `encodeVerifyPureCalldata` | `(publicKey, context, message, signature)` |
 | `decodeVerifyPureReturn` | `(returnData)` |
 
-This function works with any EIP-1193 provider. It checks the chain and the deployed bytecode before it sends the `eth_call`.
+Use an EIP-1193 provider connected to the intended testnet. The function checks membership in the package's four-chain allowlist and compares the deployed bytecode before sending `eth_call`. If your application requires a specific chain, also compare the chain ID with the one you expect.
 
 ```ts
 import {
@@ -256,14 +258,14 @@ export async function verifyMessage32(
 }
 ```
 
-Byte arguments accept `Uint8Array` or `0x`-prefixed hex. Malformed input throws `TypeError`, and a wrong length throws `RangeError`. Treat any thrown error or failed call as a failed verification. For a nonempty context or a message of another length, use `encodeVerifyPureCalldata`. [Package README](../packages/npm/README.md)
+Byte arguments accept `Uint8Array` or `0x`-prefixed hex with an even number of digits. The helpers throw `TypeError` for malformed hex or unsupported types and `RangeError` for incorrect byte lengths or a noncanonical boolean result. Treat any error or failed call as a failed verification. For a nonempty context or a message of another length, use `encodeVerifyPureCalldata`. [Package README](../packages/npm/README.md)
 
 These checks trust the RPC endpoint. A dishonest endpoint can return the expected bytecode and a false verdict, so use a node you trust.
 
 ## Before you integrate
 
-- **Budget gas for the full transaction.** For a 32-byte message, the call uses 8,196 B of calldata and 826,860 gas inside the verifier. A standalone transaction is estimated at 975,456 gas. Account logic and L2 data fees are extra. [Calldata and gas](INTEGRATION.md#calldata-and-gas)
+- **Budget gas for the full transaction.** With a 32-byte message and empty context, `verifyPure` takes 8,196 B of calldata. The `openssl-message-32` fixture used 826,860 gas inside the verifier, giving a standalone estimate of 975,456 gas. Gas varies with the signature and calldata. Simulate the full account transaction and include any L2 data fees. [Calldata and gas](INTEGRATION.md#calldata-and-gas)
 - **Do not rely on the canonical ERC-4337 mempool.** A UserOperation carrying the raw signature is at least 8,320 B, above the 8,192 B limit in ERC-7562. Solidity verification also exceeds the 500,000 verification gas limit. Use a regular transaction through a relayer, or a bundler that explicitly accepts both.
-- **Check lengths before broadcasting.** A transaction with a malformed signature still pays for about 8 KB of calldata.
+- **Check lengths before broadcasting.** Early rejection saves execution gas, but the transaction still pays for the calldata it carries.
 - **Remove classical bypasses.** An ECDSA owner, module or recovery path that can still act alone leaves the account with classical security.
 - **Test rejection as well as acceptance.** Cover a changed message, key and signature, the wrong chain and a replayed nonce.
