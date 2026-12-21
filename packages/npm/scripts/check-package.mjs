@@ -30,9 +30,16 @@ assert.deepEqual(manifest.exports, {
 });
 
 const calldataExports = [
+  "ERC7913_INVALID_VALUE",
+  "ERC7913_MAGIC_VALUE",
+  "ERC7913_SLH_VERIFIER_ABI",
+  "ERC7913_VERIFY_SELECTOR",
   "GLAUX_SLH_VERIFIER_SELECTOR",
   "SLH_DSA_SHA2_128S_PARAMS",
+  "decodeErc7913VerifyReturn",
   "decodeVerifyPureReturn",
+  "encodeErc7913Signer",
+  "encodeErc7913VerifyCalldata",
   "encodeVerifyMessage32Calldata",
   "encodeVerifyPureCalldata",
 ];
@@ -67,6 +74,16 @@ const signature = `${verify.name}(${verify.inputs.map(({ type }) => type).join("
 assert.equal(keccak256(Buffer.from(signature)).slice(0, 10), pkg.GLAUX_SLH_VERIFIER_SELECTOR);
 assert.equal(pkg.GLAUX_SLH_VERIFIER_SELECTOR, "0x3187b2d4");
 assert.deepEqual(pkg.SLH_DSA_SHA2_128S_PARAMS, { pkBytes: 32, sigBytes: 7856, maxContextBytes: 255 });
+
+const functionSelector = ({ name, inputs }) =>
+  keccak256(Buffer.from(`${name}(${inputs.map(({ type }) => type).join(",")})`)).slice(0, 10);
+assert.equal(pkg.ERC7913_SLH_VERIFIER_ABI.length, 2);
+const [erc7913Verify, supportsInterface] = pkg.ERC7913_SLH_VERIFIER_ABI;
+assert.equal(functionSelector(erc7913Verify), pkg.ERC7913_VERIFY_SELECTOR);
+assert.equal(functionSelector(supportsInterface), "0x01ffc9a7");
+assert.equal(pkg.ERC7913_VERIFY_SELECTOR, "0x024ad318");
+assert.equal(pkg.ERC7913_MAGIC_VALUE, pkg.ERC7913_VERIFY_SELECTOR);
+assert.equal(pkg.ERC7913_INVALID_VALUE, "0xffffffff");
 
 assert.equal(pkg.GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH, lock.runtime_keccak);
 assert.equal(pkg.GLAUX_SLH_VERIFIER_CREATION_CODEHASH, lock.initcode_keccak);
