@@ -50,6 +50,33 @@ Arguments accept `Uint8Array` or even-length, `0x`-prefixed hex. Pass the origin
 
 Malformed input throws `TypeError` and invalid lengths throw `RangeError`. The decoder accepts exactly one 32-byte ABI word with value 0 or 1. It throws `RangeError` for a non-canonical ABI boolean. Treat a reverted call or malformed response as a failed verification.
 
+## ERC-7913 adapter
+
+These helpers target a deployment of [`Erc7913SlhVerifier`](https://github.com/glaux-eth/slh-dsa-verifier/blob/main/docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter), for example as a signer in OpenZeppelin `MultiSignerERC7913`. The adapter is a separate contract from the verifier above. Passing the verifier address as the adapter address produces a signer that cannot verify. The adapter is outside the focused audit scope, and this package does not include its address or bytecode. Deploy it yourself and check the chain ID and deployment before use.
+
+```js
+import {
+  decodeErc7913VerifyReturn,
+  encodeErc7913Signer,
+  encodeErc7913VerifyCalldata,
+} from "@glaux-eth/slh-dsa-verifier";
+
+async function checkErc7913Signature(provider, adapterAddress, publicKey, hash, signature) {
+  // The 52-byte signer to register with the account.
+  const signer = encodeErc7913Signer(adapterAddress, publicKey);
+  const data = encodeErc7913VerifyCalldata({ key: publicKey, hash, signature });
+  const returnData = await provider.request({
+    method: "eth_call",
+    params: [{ to: adapterAddress, data }, "latest"],
+  });
+  return { signer, valid: decodeErc7913VerifyReturn(returnData) };
+}
+```
+
+The key and hash are 32 bytes each and the signature is 7,856 bytes. Sign the raw 32-byte hash in Pure mode with an empty context. The hash must already bind the chain and account.
+
+`decodeErc7913VerifyReturn` returns `true` for `0x024ad318` and `false` for `0xffffffff`, each padded with 28 zero bytes. Any other response throws, including the empty response from an address without code. `encodeErc7913Signer` returns `adapterAddress || publicKey` and does not check the address's EIP-55 checksum. `ERC7913_SLH_VERIFIER_ABI` covers `verify` and `supportsInterface`.
+
 ## Contract ABI and bytecode
 
 | Property | Value |
