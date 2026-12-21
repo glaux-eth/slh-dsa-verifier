@@ -22,7 +22,7 @@ Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract,
 | Runtime size | 2,058 B |
 | Input lengths | Public key 32 B, context 0 to 255 B, signature 7,856 B |
 
-Both profiles compile for Prague and produce the same runtime code hash. The parity lock records the first three testnets. The upstream manifest records OP Sepolia at the same address. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
+Both profiles compile for Prague and produce the same runtime code hash. The parity lock and the npm package list the same four testnet chain IDs. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
 
 ## 1. Direct `STATICCALL`
 
@@ -95,7 +95,13 @@ A `true` result says nothing about authorization. Your contract must choose the 
 
 ## 2. ERC-7913 adapter
 
-[`Erc7913SlhVerifier`](../examples/Erc7913SlhVerifier.sol) implements [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) on top of the shared verifier.
+[`src/Erc7913SlhVerifier.sol`](../src/Erc7913SlhVerifier.sol) implements [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) on top of the shared verifier. For the remapping above, pin a revision that contains the adapter. Use this import in your deployment script.
+
+```solidity
+import {Erc7913SlhVerifier} from "slh-dsa-verifier/Erc7913SlhVerifier.sol";
+```
+
+The adapter exposes this verification function.
 
 ```solidity
 function verify(bytes calldata key, bytes32 hash, bytes calldata signature) external view returns (bytes4);
@@ -111,12 +117,12 @@ function verify(bytes calldata key, bytes32 hash, bytes calldata signature) exte
 
 ### Deploy the adapter
 
-The adapter is on `main`, outside the `v0.1.0` release and the audit scope. The candidate address above belongs to the underlying verifier. After [checking that deployment](#check-the-deployment), deploy the adapter on the same testnet and record its address for the signer. The third argument, `address(0)`, disables native precompile calls.
+The optional adapter is outside the `v0.1.0` release and the [focused audit scope](../AUDIT_SCOPE.md). Its constructor pins the verifier address and requires the locked runtime hash. It rechecks the code hash before verification. The candidate address above belongs to the underlying verifier. After [checking that deployment](#check-the-deployment), deploy the adapter on the same testnet and record its address for the signer. The third argument, `address(0)`, disables native precompile calls.
 
 ```sh
 git clone https://github.com/glaux-eth/slh-dsa-verifier.git
 cd slh-dsa-verifier
-forge create examples/Erc7913SlhVerifier.sol:Erc7913SlhVerifier \
+forge create src/Erc7913SlhVerifier.sol:Erc7913SlhVerifier \
   --rpc-url "$SLH_RPC_URL" --account "$DEPLOYER_ACCOUNT" --broadcast \
   --constructor-args \
   0x8E54Ce06A80620061bf0c54251F5F888b800CAf9 \
@@ -132,9 +138,7 @@ Pass the deployed adapter to the consumer's constructor. One adapter serves any 
 // SPDX-License-Identifier: MIT
 pragma solidity =0.8.28;
 
-interface IERC7913SignatureVerifier {
-    function verify(bytes calldata key, bytes32 hash, bytes calldata signature) external view returns (bytes4);
-}
+import {IERC7913SignatureVerifier} from "slh-dsa-verifier/Erc7913SlhVerifier.sol";
 
 contract Erc7913SlhConsumer {
     IERC7913SignatureVerifier public immutable adapter;
@@ -157,12 +161,12 @@ contract Erc7913SlhConsumer {
 
 ### Connect it to your account
 
-This repository tests the adapter alone. It has no OpenZeppelin, Safe or Kernel dependency, so test the full flow against the account version you use.
+The [compatibility harness](../test/Erc7913MultiSignerCompat.t.sol) models [OpenZeppelin MultiSignerERC7913](https://docs.openzeppelin.com/contracts/5.x/api/utils/cryptography#MultiSignerERC7913) with a single SLH-DSA signer and a 2-of-3 set containing one SLH-DSA signer and two ECDSA accounts. Either ECDSA account can co-sign with SLH-DSA. A plain 2-of-3 threshold also allows both ECDSA accounts to sign together. Test the full flow with the account version you use.
 
 | Account stack | How to connect |
 | --- | --- |
 | OpenZeppelin `SignerERC7913` (`AccountERC7913`-style accounts) | Set the 52-byte signer as the account's signer. [OpenZeppelin signers](https://docs.openzeppelin.com/contracts/5.x/api/utils/cryptography) |
-| OpenZeppelin `MultiSignerERC7913` | Add the 52-byte signer to the signer set, then encode the combined signature as your OpenZeppelin release specifies. |
+| OpenZeppelin `MultiSignerERC7913` | Register the 52-byte signer. Encode the approval as `abi.encode(signers, signatures)` with two `bytes[]` arrays. Include each participating signer once, paired with its signature at the same index. |
 | ERC-7579 accounts, including Kernel | Install a validator that accepts ERC-7913 signers and configure it with the 52-byte signer. The adapter is not a module and cannot be installed directly. [ERC-7579 signature validator](https://docs.openzeppelin.com/community-contracts/api/account#ERC7579Signature) |
 | Safe | Safe owners are addresses, and the adapter does not implement ERC-1271. Register [`SafeSlhSignerExample`](../examples/SafeSlhSignerExample.sol) as a contract owner instead. [Safe setup](INTEGRATION.md#safe-contract-signer) |
 
@@ -187,7 +191,7 @@ Leave the precompile argument at `address(0)` unless your chain has a finalized 
 The constructor rejects a precompile address that already has code. After building the 7,920-byte payload, the adapter subtracts 1,500,000 gas for fallback and 5,000 for overhead from the available gas. It caps the native call at 25,000,000 gas. The [adapter tests](../test/Erc7913SlhVerifier.t.sol) mock native verdicts and use the EVM's modular exponentiation precompile to test fallback after gas exhaustion.
 
 ```sh
-forge test --offline --match-path test/Erc7913SlhVerifier.t.sol
+forge test --offline --match-path 'test/Erc7913*.t.sol'
 ```
 
 ## 3. JavaScript and TypeScript

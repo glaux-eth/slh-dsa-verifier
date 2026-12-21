@@ -72,7 +72,13 @@ The ESM package includes the ABI, locked bytecode, code hashes, TypeScript decla
 
 ### ERC-7913 adapter
 
-`Erc7913SlhVerifier` implements `IERC7913SignatureVerifier` for accounts built with OpenZeppelin `SignerERC7913` or `MultiSignerERC7913`, and for ERC-7579 validators that accept ERC-7913 signers. Deploy the adapter from `main` separately. The signer is `adapterAddress || publicKey` (20 + 32 bytes). [Adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) · [Adapter source](examples/Erc7913SlhVerifier.sol)
+[`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional, separately deployed wrapper that calls the pinned verifier. Use a revision containing the adapter with the remapping above. The `v0.1.0` tag only provides the core verifier and interface under `src/`.
+
+```solidity
+import {Erc7913SlhVerifier} from "slh-dsa-verifier/Erc7913SlhVerifier.sol";
+```
+
+For OpenZeppelin `SignerERC7913`, `MultiSignerERC7913` or an ERC-7913-aware validator, register `abi.encodePacked(address(adapter), publicKey)` (20 + 32 bytes). Sign the account's 32-byte hash with an empty context. [Adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) · [Compatibility tests](test/Erc7913MultiSignerCompat.t.sol)
 
 ### Other examples
 
@@ -126,7 +132,7 @@ Both gas measurements use vector A (`j=5`) and exclude transaction intrinsic gas
 
 ## Audit Scope
 
-The [focused audit scope](AUDIT_SCOPE.md) covers only the frozen verifier and interface, with 120 SLOC in [`GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol) and 7 SLOC in [`ISlhDsaVerifier.sol`](src/ISlhDsaVerifier.sol). The npm package, examples and fragment experiments are outside scope.
+The [focused audit scope](AUDIT_SCOPE.md) covers only the frozen standalone [`src/GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol) (2,058 B runtime, 120 SLOC) and [`src/ISlhDsaVerifier.sol`](src/ISlhDsaVerifier.sol) (7 SLOC). The optional ERC-7913 adapter, its codehash helper, the npm package, examples and fragment experiments are outside scope.
 
 The project seeks co-funding for one independent audit and one remediation retest. [Audit co-funding brief](docs/AUDIT_COFUNDING.md) · [Audit request](AUDIT_REQUEST.md)
 
@@ -139,11 +145,11 @@ The deterministic candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CA
 | Arbitrum Sepolia | 421614 | [Parity lock](parity.lock.json) |
 | Base Sepolia | 84532 | [Parity lock](parity.lock.json) |
 | Ethereum Sepolia | 11155111 | [Parity lock](parity.lock.json) |
-| OP Sepolia | 11155420 | [Upstream candidate manifest](https://github.com/glaux-eth/glaux/blob/29d1be2c7db9e7baafe993cdbffd31a48b98e606/deploy/glaux-k1-testnet-candidate.json) |
+| OP Sepolia | 11155420 | [Parity lock](parity.lock.json) |
 
 ## Development
 
-With Foundry v1.7.1, Solidity 0.8.28 installed, and Python 3.11 or later, run the core checks offline.
+Run the core checks offline with Foundry v1.7.1, Solidity 0.8.28, Python 3.11 or later and Node.js. The Python script uses Node.js to compare the exported testnet chain IDs with the lock. Both parity checks reject missing, extra or duplicate IDs.
 
 ```sh
 forge fmt --check

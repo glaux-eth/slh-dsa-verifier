@@ -4,6 +4,8 @@ This scope defines the review target for [issue #1](https://github.com/glaux-eth
 
 ## Pinned review target
 
+This audit scope freezes the standalone 2,058 B runtime of [`src/GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol). Only the two files below are in scope. [`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional thin wrapper that calls the pinned verifier. The adapter and its [codehash helper](src/VerifierCodehash.sol) are outside this audit scope and add no bytes to the standalone runtime.
+
 The verifier sources and build configurations are pinned at the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0), commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The two source SHA-256 values below are identical at the earlier parity baseline `282ea6d`, at the release tag, and across the subsequent documentation and integration example changes. SLOC counts exclude blank lines and comment-only lines.
 
 | File | SLOC | SHA-256 |
@@ -18,7 +20,7 @@ Both Foundry configurations use `solc 0.8.28+commit.7893614a`, target `prague`, 
 | Runtime bytecode | 2,058 B | `0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039` |
 | Initcode | 2,086 B | `0x5dd33a37df505e72331e54c5802107c09b5c865840d23e89fcf3ec75cd8b228c` |
 
-[`parity.lock.json`](parity.lock.json) records these artifacts and preserves the original `v0.1.0` testnet records for Arbitrum Sepolia, Base Sepolia, and Ethereum Sepolia at `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9`. The upstream manifest records OP Sepolia (`11155420`) at the same address. All four deployments are marked `canonical: false` and are for testing only. [Glaux Tier 1 candidate manifest](https://github.com/glaux-eth/glaux/blob/29d1be2c7db9e7baafe993cdbffd31a48b98e606/deploy/glaux-k1-testnet-candidate.json)
+[`parity.lock.json`](parity.lock.json) records these artifacts and the Arbitrum, Base, Ethereum and OP Sepolia deployments at `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9`. All four deployments are marked `canonical: false` and are for testing only. [Glaux Tier 1 candidate manifest](https://github.com/glaux-eth/glaux/blob/29d1be2c7db9e7baafe993cdbffd31a48b98e606/deploy/glaux-k1-testnet-candidate.json)
 
 ## Security invariants to verify
 
@@ -36,4 +38,4 @@ Both Foundry configurations use `solc 0.8.28+commit.7893614a`, target `prague`, 
 
 ## Out of scope
 
-Key generation, signing, key custody and rotation, caller authorization and replay protection, account implementations and transaction transport, native SLH-DSA precompile implementations, and the integration snippets under [`examples/`](examples/README.md) are outside this review scope.
+Key generation, signing, key custody and rotation, caller authorization and replay protection, account implementations and transaction transport, native SLH-DSA precompile implementations, the optional ERC-7913 adapter ([`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol)) and [codehash helper](src/VerifierCodehash.sol), and the integration snippets under [`examples/`](examples/README.md) are outside this review scope.
