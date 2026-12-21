@@ -17,7 +17,7 @@ The raw-signature Solidity path exceeds both ERC-7562 canonical mempool limits f
 
 - **ERC-7913 adapter.** `IERC7913SignatureVerifier` for OpenZeppelin `AccountERC7913`-style accounts, `MultiSignerERC7913`, and compatible ERC-7579 validators. [Adapter source](examples/Erc7913SlhVerifier.sol) · [How to integrate](#erc-7913-adapter)
 - **SLH-DSA Capability Fragments.** Experiment with delegated keys under one class public key without individual on-chain enrollment. Standalone `fragmentOf` costs 5,775 gas on Prague and 8,275 gas on isolated Osaka in the documented fixture. [Capability Fragments guide](docs/CAPABILITY_FRAGMENTS.md)
-- **JavaScript and TypeScript.** The checkout includes the standalone `@glaux-eth/slh-dsa-verifier` npm package with locked bytecode and calldata helpers. [Package quickstart](#javascript-and-typescript)
+- **JavaScript and TypeScript.** The standalone `@glaux-eth/slh-dsa-verifier` package (`0.1.0`) is published on npm with locked bytecode and calldata helpers. [Package quickstart](#javascript-and-typescript) · [npm package](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier)
 - **Audit co-funding.** Help fund an independent audit and one remediation retest of the shared verifier. [Audit co-funding brief](docs/AUDIT_COFUNDING.md)
 
 ## Install
@@ -69,10 +69,10 @@ Example consumer = new Example(localVerifier);
 
 ### JavaScript and TypeScript
 
-The checkout contains `@glaux-eth/slh-dsa-verifier` version `0.1.0`. Install it from a local checkout by running this in your JavaScript project. [Package manifest](packages/npm/package.json)
+`@glaux-eth/slh-dsa-verifier` version `0.1.0` is published on npm. Install it in your JavaScript project. [npm package](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier) · [Package manifest](packages/npm/package.json)
 
 ```sh
-npm install /path/to/slh-dsa-verifier/packages/npm
+npm install @glaux-eth/slh-dsa-verifier
 ```
 
 The standalone ESM package includes the ABI, deployment and runtime bytecode, code hashes, TypeScript declarations, and calldata helpers with zero runtime dependencies. The example checks the chain ID and runtime before calling `encodeVerifyPureCalldata(publicKey, context, message, signature)`. [`eth_call` example](packages/npm/README.md#encode-an-eth_call)
