@@ -97,7 +97,7 @@ The standalone ESM package includes the ABI, deployment and runtime bytecode, co
 
 The [focused audit scope](AUDIT_SCOPE.md) covers only the frozen verifier and interface, with 120 SLOC in [`GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol) and 7 SLOC in [`ISlhDsaVerifier.sol`](src/ISlhDsaVerifier.sol). The npm package, examples and fragment experiments are outside scope.
 
-The audit request lists the pinned release, review priorities, and reporting requirements. The co-funding brief summarizes the conformance evidence, independent reproduction, and proposed public reports. [Audit request](AUDIT_REQUEST.md) · [Audit co-funding brief](docs/AUDIT_COFUNDING.md) · [Funding coordination](https://github.com/glaux-eth/slh-dsa-verifier/issues/1)
+The audit request lists the pinned release, review priorities, and reporting requirements. The co-funding brief summarizes the conformance evidence, independent reproduction, and proposed public reports. [Audit request](AUDIT_REQUEST.md) · [Audit co-funding brief](docs/AUDIT_COFUNDING.md) · [Audit scope](AUDIT_SCOPE.md)
 
 ## Cross-Ecosystem Integration Examples
 
