@@ -38,4 +38,4 @@ Both Foundry configurations use `solc 0.8.28+commit.7893614a`, target `prague`, 
 
 ## Out of scope
 
-Key generation, signing, key custody and rotation, caller authorization and replay protection, account implementations and transaction transport, native SLH-DSA precompile implementations, the optional ERC-7913 adapter ([`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol)) and [codehash helper](src/VerifierCodehash.sol), and the integration snippets under [`examples/`](examples/README.md) are outside this review scope.
+Key generation, signing, key custody and rotation, caller authorization and replay protection, account implementations and transaction transport, native SLH-DSA precompile implementations, the optional ERC-7913 adapter ([`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol)) and [codehash helper](src/VerifierCodehash.sol), the [npm package](packages/npm/README.md), the test suites, and the integration snippets and fragment experiments under [`examples/`](examples/README.md) are outside this review scope.

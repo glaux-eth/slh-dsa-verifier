@@ -39,7 +39,7 @@ The wire format is selector `0x3187b2d4` followed by the standard Solidity ABI e
 
 The verifier constructs `0x00 || uint8(ctx.length) || ctx || m` internally. Pass `ctx` and `m` separately and select Pure mode in the signer. If the wallet signs an application-defined digest, pass its raw bytes as `m` and apply the same digest construction on both sides. The verifier checks only signature validity against `pk`; the caller must enforce key authorization, domain binding, and replay protection. [Pure entry point](../src/GlauxSlhVerifier.sol#L13-L30) · [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205)
 
-The verifier is `STATICCALL`-safe. A successful call returns a canonical ABI `bool`, encoded as exactly 32 bytes containing `0` or `1`. With sufficient gas and a working SHA-256 precompile, an ABI-decoded signature mismatch or invalid key, context, or signature length returns `false` without reverting. Malformed ABI data, SHA-256 call failure, or insufficient gas can revert. Treat any failed call or malformed return as a failed verification. [Core tests](../test/GlauxSlhVerifier.t.sol#L55-L116)
+The verifier is `STATICCALL`-safe. A successful call returns a canonical ABI `bool`, encoded as exactly 32 bytes containing `0` or `1`. With sufficient gas and a working SHA-256 precompile, an ABI-decoded signature mismatch or invalid key, context, or signature length returns `false` without reverting. Malformed ABI data, SHA-256 call failure, or insufficient gas can revert. Treat any failed call or malformed return as a failed verification. [Core tests](../test/GlauxSlhVerifier.t.sol#L55-L144)
 
 ### Locked build settings
 

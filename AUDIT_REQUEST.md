@@ -19,7 +19,7 @@ The engagement covers only the frozen 127-SLOC verifier (`src/GlauxSlhVerifier.s
 ## Deliverables and contact
 
 1. **Public audit report** identifying the reviewed commit, methods, findings with severity and reproduction steps, and review limitations.
-2. **One remediation retest** identifying the remediation commit and recording the disposition of each finding.
+2. **One public remediation retest** identifying the remediation commit and recording the disposition of each finding.
 3. **Private disclosure during review** with coordinated publication under the [security policy](SECURITY.md).
 
 See the [audit co-funding brief](docs/AUDIT_COFUNDING.md) to coordinate shared funding.
