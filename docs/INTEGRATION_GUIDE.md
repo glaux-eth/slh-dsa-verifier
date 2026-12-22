@@ -2,7 +2,7 @@
 
 Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract, an ERC-7913 account, or a JavaScript or TypeScript client. The [ABI and gas reference](INTEGRATION.md) covers signing inputs, calldata costs and the other example contracts.
 
-**Unaudited. Use for testing only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md)
+**Unaudited. Testnets and local tests only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md)
 
 | Path | Use it when | Signed message |
 | --- | --- | --- |
@@ -120,7 +120,7 @@ function verify(bytes calldata key, bytes32 hash, bytes calldata signature) exte
 The optional adapter is unaudited and outside the [focused audit scope](../AUDIT_SCOPE.md). Its constructor pins the verifier address and requires the locked runtime hash. It rechecks the code hash before verification. The candidate address above belongs to the underlying verifier. After [checking that deployment](#check-the-deployment), deploy the adapter on the same testnet and record its address for the signer. The third argument, `address(0)`, disables native precompile calls.
 
 ```sh
-git clone https://github.com/glaux-eth/slh-dsa-verifier.git
+git clone --branch v0.2.0 https://github.com/glaux-eth/slh-dsa-verifier.git
 cd slh-dsa-verifier
 forge create src/Erc7913SlhVerifier.sol:Erc7913SlhVerifier \
   --rpc-url "$SLH_RPC_URL" --account "$DEPLOYER_ACCOUNT" --broadcast \
@@ -196,7 +196,7 @@ forge test --offline --match-path 'test/Erc7913*.t.sol'
 
 ## 3. JavaScript and TypeScript
 
-[`@glaux-eth/slh-dsa-verifier@0.2.0`](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier) is an ESM package with TypeScript declarations and zero runtime dependencies. It encodes calls and decodes results. It does not generate keys or sign. The functions below call the verifier directly. For the ERC-7913 helpers added in `0.2.0`, see the [package README](../packages/npm/README.md#erc-7913-adapter).
+[`@glaux-eth/slh-dsa-verifier@0.2.0`](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier/v/0.2.0) is an ESM package with TypeScript declarations and zero runtime dependencies. It encodes calls and decodes results. It does not generate keys or sign. The functions below call the verifier directly. For the ERC-7913 helpers added in `0.2.0`, see the [package README](../packages/npm/README.md#erc-7913-adapter).
 
 ```sh
 npm i @glaux-eth/slh-dsa-verifier@0.2.0

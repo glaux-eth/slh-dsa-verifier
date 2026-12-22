@@ -2,7 +2,7 @@
 
 Notable changes to the Solidity sources and the `@glaux-eth/slh-dsa-verifier` npm package. Both use the same version number.
 
-**Every release listed here is unaudited. Use for testing only.** [Security policy](SECURITY.md)
+**Every release listed here is unaudited. Testnets and local tests only.** [Security policy](SECURITY.md)
 
 ## [0.2.0] - 2026-12-22
 

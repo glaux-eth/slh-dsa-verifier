@@ -4,7 +4,7 @@ Verify post-quantum signatures on chain from wallets, smart accounts and protoco
 
 **2,058 B runtime · 127 SLOC · 0 storage slots · Identical bytecode on Prague and Osaka.** [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
 
-**Unaudited. Use for testing only.** [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
+**Unaudited. Testnets and local tests only.** [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
 
 ## Choose your path
 
@@ -12,7 +12,7 @@ Verify post-quantum signatures on chain from wallets, smart accounts and protoco
 | --- | --- |
 | Verify a signature from a Solidity contract | [Quickstart](#quickstart) |
 | Add an SLH-DSA signer to an ERC-7913 account | [ERC-7913 adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) |
-| Check signatures from a wallet or backend | [`@glaux-eth/slh-dsa-verifier@0.2.0` on npm](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier) · [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) |
+| Check signatures from a wallet or backend | [`@glaux-eth/slh-dsa-verifier@0.2.0` on npm](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier/v/0.2.0) · [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) |
 | Experiment with delegated keys and spending limits | [Capability Fragments guide](docs/CAPABILITY_FRAGMENTS.md) |
 | Look up the ABI, gas costs or signing inputs | [ABI and gas reference](docs/INTEGRATION.md) |
 | Help fund an independent audit | [Audit co-funding brief](docs/AUDIT_COFUNDING.md) |

@@ -2,7 +2,7 @@
 
 For copy-paste setup through Solidity, ERC-7913 or npm, start with the [integration guide](INTEGRATION_GUIDE.md).
 
-`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.2.0` and the integration examples are unaudited. The [testnet deployments](../README.md#testnet-deployments) are candidates (`canonical: false`). Keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
+`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.2.0` and the integration examples are unaudited. Use them only on testnets or in local tests. The [testnet deployments](../README.md#testnet-deployments) are candidates (`canonical: false`). [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
 
 ## Install and deploy
 
@@ -103,7 +103,7 @@ Estimate gas against the actual signed payload and the full account transaction.
 
 ## Integration examples
 
-Use the [example sources on `main`](../examples/README.md) for the instructions below. All four constructors check the verifier against the [locked `v0.1.0` runtime hash](../parity.lock.json). The examples bundled with the `v0.1.0` tag lack that check. The tagged Safe signer uses a different digest and context, and the tagged rescue delegate has a different `sweep` interface and signing format.
+Use the [example sources](../examples/README.md) from `v0.2.0` for the instructions below. All four constructors check the verifier against the [locked `v0.1.0` runtime hash](../parity.lock.json). The examples bundled with the `v0.1.0` tag predate that check. The `v0.1.0` Safe signer uses a different digest and context, and the `v0.1.0` rescue delegate has a different `sweep` interface and signing format.
 
 ### Safe contract signer
 
