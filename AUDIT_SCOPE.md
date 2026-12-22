@@ -6,7 +6,7 @@ This scope defines the review target for [issue #1](https://github.com/glaux-eth
 
 This audit scope freezes the standalone 2,058 B runtime of [`src/GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol). Only the two files below are in scope. [`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional thin wrapper that calls the pinned verifier. The adapter and its [codehash helper](src/VerifierCodehash.sol) are outside this audit scope and add no bytes to the standalone runtime.
 
-The verifier sources and build configurations are pinned at the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0), commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`. The two source SHA-256 values below are identical at the earlier parity baseline `282ea6d`, at the release tag, and across the subsequent documentation and integration example changes. SLOC counts exclude blank lines and comment-only lines.
+The verifier sources and build configurations are pinned at the [`v0.1.0` tag](https://github.com/glaux-eth/slh-dsa-verifier/tree/v0.1.0), commit `6e7f3041a4d3f3f4678922d6614a0fb994044b42`, and remain byte-identical in `v0.2.0` (as well as the earlier parity baseline `282ea6d`). SLOC counts exclude blank lines and comment-only lines.
 
 | File | SLOC | SHA-256 |
 | --- | ---: | --- |
@@ -38,4 +38,4 @@ Both Foundry configurations use `solc 0.8.28+commit.7893614a`, target `prague`, 
 
 ## Out of scope
 
-Key generation, signing, key custody and rotation, caller authorization and replay protection, account implementations and transaction transport, native SLH-DSA precompile implementations, the optional ERC-7913 adapter ([`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol)) and [codehash helper](src/VerifierCodehash.sol), and the integration snippets under [`examples/`](examples/README.md) are outside this review scope.
+Key generation, signing, key custody and rotation, caller authorization and replay protection, account implementations and transaction transport, native SLH-DSA precompile implementations, the optional ERC-7913 adapter ([`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol)) and [codehash helper](src/VerifierCodehash.sol), the [npm package](packages/npm/README.md), the test suites, and the integration snippets and fragment experiments under [`examples/`](examples/README.md) are outside this review scope.

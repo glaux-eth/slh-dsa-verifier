@@ -14,7 +14,7 @@ Verify post-quantum signatures on chain from wallets, smart accounts and protoco
 | Add an SLH-DSA signer to an ERC-7913 account | [ERC-7913 adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) |
 | Check signatures from a wallet or backend | [`@glaux-eth/slh-dsa-verifier@0.2.0` on npm](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier/v/0.2.0) · [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) |
 | Experiment with delegated keys and spending limits | [Capability Fragments guide](docs/CAPABILITY_FRAGMENTS.md) |
-| Look up the ABI, gas costs or signing inputs | [ABI and gas reference](docs/INTEGRATION.md) |
+| Look up the ABI, gas costs or signing inputs | [ABI and gas reference](docs/INTEGRATION_GUIDE.md#abi-and-signing-inputs) |
 | Help fund an independent audit | [Audit co-funding brief](docs/AUDIT_COFUNDING.md) |
 
 ## Quickstart
@@ -25,7 +25,7 @@ forge install glaux-eth/slh-dsa-verifier@v0.2.0
 
 Use exactly Solidity `0.8.28` and add `slh-dsa-verifier/=lib/slh-dsa-verifier/src/` to your Foundry remappings.
 
-Pass the constructor a [testnet candidate](#testnet-deployments), or deploy the [locked build](docs/INTEGRATION.md#install-and-deploy) once on your test chain. The constructor checks the verifier's runtime code hash at deployment.
+Pass the constructor a [testnet candidate](#testnet-deployments), or deploy the [locked build](docs/INTEGRATION_GUIDE.md#locked-build-settings) once on your test chain. The constructor checks the verifier's runtime code hash at deployment.
 
 ```solidity
 // SPDX-License-Identifier: MIT
@@ -96,7 +96,7 @@ Use the [examples](examples/README.md) from `v0.2.0` or later. They call the fro
 | Direct Solidity verification | One signature per call, ~832k median gas in the verifier for accepted signatures. Calldata and transaction costs are extra. |
 | [STARK batch verification](https://github.com/glaux-eth/pq-stark-prover#recursive-slh-dsa-batches) | `pq-stark-prover` spreads on-chain proof verification across multiple signatures and requires off-chain proving. |
 
-The raw-signature Solidity path exceeds both ERC-7562 canonical mempool limits for ERC-4337 UserOperations. [Gas and calldata guide](docs/INTEGRATION.md#calldata-and-gas)
+The raw-signature Solidity path exceeds both ERC-7562 canonical mempool limits for ERC-4337 UserOperations. [Gas and calldata guide](docs/INTEGRATION_GUIDE.md#calldata-and-gas)
 
 ## Specifications
 
