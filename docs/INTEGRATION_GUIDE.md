@@ -1,14 +1,16 @@
 # Smart-account and wallet integration guide
 
-Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract, an ERC-7913 account, or a JavaScript or TypeScript client. The [ABI and gas reference](INTEGRATION.md) covers signing inputs, calldata costs and the other example contracts.
+Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a Solidity contract, an ERC-7913 account, or a JavaScript or TypeScript client.
 
-**Unaudited. Testnets and local tests only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md)
+**Unaudited. Testnets and local tests only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
 
 | Path | Use it when | Signed message |
 | --- | --- | --- |
 | [1. Direct `STATICCALL`](#1-direct-staticcall) | Your contract manages its own keys and message format | Any bytes, with a context of 0 to 255 bytes |
 | [2. ERC-7913 adapter](#2-erc-7913-adapter) | Your account or validator already accepts ERC-7913 signers | A 32-byte hash with an empty context |
-| [3. npm package](#3-javascript-and-typescript) | A wallet, backend or script checks signatures through `eth_call` | Any bytes, or a 32-byte message with an empty context |
+| [3. JavaScript and TypeScript](#3-javascript-and-typescript) | A wallet, backend or script checks signatures through `eth_call` | Any bytes, or a 32-byte message with an empty context |
+| [Calldata and gas](#calldata-and-gas) | Budgeting transaction fees, early length checks, or ERC-4337 limits | — |
+| [Integration examples](#integration-examples) | Safe, EIP-7702 rescue delegate, ERC-7579 hooks, or precompile fallback | Example-specific digests |
 
 ## Verifier reference
 
@@ -22,7 +24,26 @@ Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract,
 | Runtime size | 2,058 B |
 | Input lengths | Public key 32 B, context 0 to 255 B, signature 7,856 B |
 
-Both profiles compile for Prague and produce the same runtime code hash. The parity lock and the npm package list the same four testnet chain IDs. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
+Both Foundry profiles compile for Prague and produce the same runtime code hash. The parity lock and the npm package list the same four testnet chain IDs. [Parity lock](../parity.lock.json) · [Deployment records](../README.md#testnet-deployments)
+
+### ABI and signing inputs
+
+The wire format is selector `0x3187b2d4` followed by the standard Solidity ABI encoding of four dynamic `bytes` values in the order below. Use `abi.encodeCall(ISlhDsaVerifier.verifyPure, (pk, ctx, m, sig))` for a low-level call. [Interface](../src/ISlhDsaVerifier.sol#L5-L15)
+
+| Argument | Size | What to pass |
+| --- | ---: | --- |
+| `pk` | 32 B | Raw `PK.seed` followed by `PK.root`, 16 B each |
+| `ctx` | 0–255 B | Exact context bytes supplied to the Pure signer; use `0x` for an empty context |
+| `m` | Arbitrary | Exact message bytes supplied to the Pure signer, including an empty message if applicable |
+| `sig` | 7,856 B | Raw `SLH-DSA-SHA2-128s` signature bytes |
+
+The verifier constructs `0x00 || uint8(ctx.length) || ctx || m` internally. Pass `ctx` and `m` separately and select Pure mode in the signer. If the wallet signs an application-defined digest, pass its raw bytes as `m` and apply the same digest construction on both sides. The verifier checks only signature validity against `pk`; the caller must enforce key authorization, domain binding, and replay protection. [Pure entry point](../src/GlauxSlhVerifier.sol#L13-L30) · [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205)
+
+The verifier is `STATICCALL`-safe. A successful call returns a canonical ABI `bool`, encoded as exactly 32 bytes containing `0` or `1`. With sufficient gas and a working SHA-256 precompile, an ABI-decoded signature mismatch or invalid key, context, or signature length returns `false` without reverting. Malformed ABI data, SHA-256 call failure, or insufficient gas can revert. Treat any failed call or malformed return as a failed verification. [Core tests](../test/GlauxSlhVerifier.t.sol#L55-L116)
+
+### Locked build settings
+
+Deploy `GlauxSlhVerifier` with no constructor arguments, or use a deployment whose runtime matches the parity lock. To reproduce the locked artifact on another test chain, compile with Solidity `0.8.28+commit.7893614a`, the `prague` EVM target, optimizer enabled with `10,000` runs, `via_ir = false`, and `bytecode_hash = "none"`. On an L2 or custom EVM, confirm support for the locked runtime and the standard SHA-256 precompile at `0x02`. [Verifier source](../src/GlauxSlhVerifier.sol) · [Build settings](../foundry.toml) · [Parity lock](../parity.lock.json)
 
 ## 1. Direct `STATICCALL`
 
@@ -36,7 +57,7 @@ cast chain-id --rpc-url "$SLH_RPC_URL"
 cast keccak "$(cast code "$SLH_VERIFIER" --rpc-url "$SLH_RPC_URL")"
 ```
 
-On another test chain, deploy the locked build yourself and check the same hash. [Locked build settings](INTEGRATION.md#install-and-deploy)
+On another test chain, deploy the [locked build](#locked-build-settings) yourself and check the same hash.
 
 ### Call it from Solidity
 
@@ -79,7 +100,16 @@ contract SlhVerificationCaller {
 }
 ```
 
-The constructor checks the verifier once. The locked verifier has no administrator, storage or upgrade mechanism.
+The constructor checks the verifier once. The locked verifier has no administrator, storage, or upgrade mechanism.
+
+### Call from a wallet or CLI
+
+Set `SLH_VERIFIER` to the verified address on your RPC network and pass the binary inputs as `0x`-prefixed hex. This example uses an empty signing context.
+
+```sh
+cast call "$SLH_VERIFIER" 'verifyPure(bytes,bytes,bytes,bytes)(bool)' \
+  "$SLH_PUBLIC_KEY" 0x "$SLH_MESSAGE" "$SLH_SIGNATURE" --rpc-url "$SLH_RPC_URL"
+```
 
 ### Handle the result
 
@@ -168,9 +198,9 @@ The [compatibility harness](../test/Erc7913MultiSignerCompat.t.sol) models [Open
 | OpenZeppelin `SignerERC7913` (`AccountERC7913`-style accounts) | Set the 52-byte signer as the account's signer. [OpenZeppelin signers](https://docs.openzeppelin.com/contracts/5.x/api/utils/cryptography) |
 | OpenZeppelin `MultiSignerERC7913` | Register the 52-byte signer. Encode the approval as `abi.encode(signers, signatures)` with two `bytes[]` arrays. Include each participating signer once, paired with its signature at the same index. |
 | ERC-7579 accounts, including Kernel | Install a validator that accepts ERC-7913 signers and configure it with the 52-byte signer. The adapter is not a module and cannot be installed directly. [ERC-7579 signature validator](https://docs.openzeppelin.com/community-contracts/api/account#ERC7579Signature) |
-| Safe | Safe owners are addresses, and the adapter does not implement ERC-1271. Register [`SafeSlhSignerExample`](../examples/SafeSlhSignerExample.sol) as a contract owner instead. [Safe setup](INTEGRATION.md#safe-contract-signer) |
+| Safe | Safe owners are addresses, and the adapter does not implement ERC-1271. Register [`SafeSlhSignerExample`](../examples/SafeSlhSignerExample.sol) as a contract owner instead. [Safe setup](#safe-contract-signer) |
 
-[`Erc7579SlhValidatorExample`](../examples/Erc7579SlhValidatorExample.sol) shows validation hooks that call the verifier without ERC-7913. It omits the module lifecycle functions, so complete those before installing it. [Validator setup](INTEGRATION.md#erc-7579-validator-hooks)
+[`Erc7579SlhValidatorExample`](../examples/Erc7579SlhValidatorExample.sol) shows validation hooks that call the verifier without ERC-7913. It omits the module lifecycle functions, so complete those before installing it. [Validator setup](#erc-7579-validator-hooks)
 
 ### Sign the right hash
 
@@ -266,10 +296,63 @@ Byte arguments accept `Uint8Array` or `0x`-prefixed hex with an even number of d
 
 These checks trust the RPC endpoint. A dishonest endpoint can return the expected bytecode and a false verdict, so use a node you trust.
 
+## Calldata and gas
+
+The figures below use `openssl-message-32`, a 32-byte message with an empty context. The Solidity figures are identical on Prague and Osaka. For the standard ABI call, total calldata is `8,164 + pad32(ctx.length) + pad32(m.length)` bytes, where `pad32(n) = 32 * ceil(n / 32)`. This includes the selector, offsets, length words, and padding. [Pinned benchmark report](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/reproduction.md) · [Raw gas data](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/gas.csv)
+
+| Solidity `verifyPure` metric | Value | Measurement boundary |
+| --- | ---: | --- |
+| ABI calldata | 8,196 B | 295 zero bytes and 7,901 nonzero bytes |
+| Verifier-frame gas | 826,860 | Measured inside the verifier `STATICCALL` frame; add outer call and account execution costs |
+| EIP-7623 standalone calldata floor | 339,990 gas | `21,000 + 10 * T`, where `T = zero_bytes + 4 * nonzero_bytes` |
+| Standalone transaction estimate | ~975,456 gas | `21,000 + max(4 * T + execution_gas, 10 * T)`; execution dominates for this fixture |
+
+Estimate gas against the actual signed payload and the full account transaction. The EIP-7623 floor applies to the outer transaction's complete calldata. Include any separate data fee charged by the target L2. [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) · [Example L2 fee model](https://docs.optimism.io/op-stack/transactions/fees)
+
+**Check input lengths before broadcasting.** In the [benchmark data](https://github.com/glaux-eth/fips205-evm-bench/blob/063fc5d2f076c235aee2cda9a4e82915bf6fcd78/reports/gas.csv), `verifyPure` rejected invalid key lengths in 1,263 gas, invalid signature lengths in 1,277 gas, and oversized contexts in 1,288 gas inside the verifier frame. The 256-byte context in `ctxneg-255-extended-00` still incurs a standalone transaction floor of 350,380 gas. Validate lengths locally and simulate with `eth_call`.
+
+**ERC-4337 canonical mempool.** ERC-7562 `LIM-060` requires `verificationGasLimit` to be strictly below `500,000`; the Solidity verifier frame alone exceeds that cap. `LIM-010` also caps the ABI-encoded packed UserOperation at `8,192` bytes, while a `PackedUserOperation` carrying the raw 7,856-byte signature occupies 8,320 bytes even with empty `initCode`, `callData`, and `paymasterAndData`. Use a regular transaction through a relayer, or a chain-supported native precompile and alternative transport where the bundler accepts both limits. Any path that can fall back to the Solidity verifier needs a budget outside the canonical validation cap. [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337) · [ERC-7562 limitations](https://eips.ethereum.org/EIPS/eip-7562#limitations)
+
+## Integration examples
+
+Use the [example sources](../examples/README.md) from `v0.2.0`. All four constructors check the verifier against the [locked `v0.1.0` runtime hash](../parity.lock.json). The examples bundled with `v0.1.0` predate that check and use older Safe and rescue signing formats.
+
+### Safe contract signer
+
+1. Deploy `SafeSlhSignerExample(verifier, publicKey)`, where `publicKey` is the 32-byte SLH-DSA key. Register the signer contract address as a Safe owner and use the Safe version's contract-signature flow.
+2. Pure-sign `keccak256(abi.encode("safe-slh-example-v2", chainId, signerAddress, digest))` with the ASCII context `safe-slh-example-v2`. Use the deployed signer address and target chain ID. For `isValidSignature(bytes32,bytes)`, `digest` is the supplied Safe digest and the success value is `0x1626ba7e`. For the legacy `isValidSignature(bytes,bytes)`, `digest` is `keccak256(data)` of the Safe-provided preimage and the success value is `0x20c13b0b`. Both return `0xffffffff` for a signature mismatch. [Signer overloads](../examples/SafeSlhSignerExample.sol)
+3. Use a Safe contract-signature entry with `r` set to the padded signer contract address, `s` set to the offset of the dynamic payload, and `v = 0`. The dynamic part is a 32-byte signature length followed by the raw SLH-DSA signature. Sort the entries by signer address and calculate the offset from the start of the combined signatures. [Safe contract signatures](https://docs.safe.global/advanced/smart-account-signatures#contract-signature-eip-1271) · [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271)
+
+The Safe enforces its own threshold and execution policy. To make control post-quantum, retire classical owner authority at the Safe level, including any threshold, module, or recovery path that could still authorize execution or restore classical control. The tests exercise both overloads and reject replay across chains and signer addresses. Test the full transaction and message-signature flows with your deployed Safe version, including owner routing through `CompatibilityFallbackHandler` if used. [Safe fixtures](../test/IntegrationExamples.t.sol) · [Safe fallback handler](https://github.com/safe-fndn/safe-smart-account/blob/main/contracts/handler/CompatibilityFallbackHandler.sol)
+
+### EIP-7702 rescue delegate
+
+1. Deploy `Eip7702SlhDelegateExample(verifier, publicKey, account)` for the specific EOA. Have that EOA authorize delegation to the implementation on the target chain. The delegated EOA can receive plain ETH transfers. A relayer calls `sweep(address payable recipient, uint64 nonce, uint64 deadline, bytes signature)` on the delegated EOA address. [Delegate source](../examples/Eip7702SlhDelegateExample.sol) · [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702)
+2. Read `sweepNonce()` on the delegated EOA and choose a Unix timestamp deadline. Pure-sign `keccak256(abi.encode(chainId, account, implementation, recipient, nonce, deadline))` with the ASCII context `eip7702-rescue-example-v2`. `rescueDigest(recipient, nonce, deadline)` computes this digest using the implementation address captured at deployment. The sweep requires the configured account, a recipient distinct from zero and the account, the current nonce, and `block.timestamp <= deadline`.
+3. Before sending the full balance, the delegate sets a one-time flag and increments the nonce in the account's ERC-7201 namespace `glaux.example.eip7702.slh.v1`. A failed transfer rolls back both writes. The fixture checks funding, implementation binding, expiration, and nonce replay. [Rescue fixture](../test/IntegrationExamples.t.sol) · [ERC-7201](https://eips.ethereum.org/EIPS/eip-7201)
+
+EIP-7702 leaves the EOA's `secp256k1` authority active. The original key can still send transactions and change or clear the delegation. Permanent revocation requires a protocol mechanism such as the proposed EIP-7851 on a chain that activates it. Use this example as a one-time rescue route. [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) · [EIP-7851](https://eips.ethereum.org/EIPS/eip-7851)
+
+ERC-1271 support depends on the active delegate implementing `isValidSignature`. This sweep-only delegate exposes no ERC-1271 entry point. Integrations that select ERC-1271 solely from the presence of code can reject the delegated EOA's ordinary ECDSA signatures. [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) · [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702)
+
+### ERC-7579 validator hooks
+
+1. Deploy `Erc7579SlhValidatorExample(verifier, publicKey, account)` for one host account. Route calls from that account. The snippet exposes validation hooks; integrate the host's module lifecycle, validator routing, and authorization policy before installing a validator. [Validator source](../examples/Erc7579SlhValidatorExample.sol) · [ERC-7579](https://eips.ethereum.org/EIPS/eip-7579)
+2. For `validateUserOp`, Pure-sign the EntryPoint's exact 32-byte UserOp hash with `erc7579-userop-example-v1` and put the raw signature in `userOp.signature`. The hook requires both `msg.sender` and `userOp.sender` to match the pinned account. It returns `0` on success and `1` on a caller, sender, or signature mismatch. Account for the [canonical mempool limits](#calldata-and-gas) when choosing a transport.
+3. For `isValidSignatureWithSender`, Pure-sign the raw 32-byte `keccak256(abi.encode(chainId, account, sender, hash))` with `erc7579-signature-example-v1`. The host supplies the original ERC-1271 caller as `sender`. The hook accepts calls from the pinned account and returns `0x1626ba7e` on success or `0xffffffff` on a caller or signature mismatch. [Validator fixtures](../test/IntegrationExamples.t.sol)
+
+Post-quantum control requires retiring classical authority at the host level. Review every validator, executor, recovery, upgrade, and module-management path for the ability to authorize an action or re-enable a classical owner.
+
+### Native precompile with Solidity fallback
+
+1. Deploy `PrecompileFallbackExample(verifier, nativeTarget, nativeGasLimit)` with a trusted, active chain-specific target implementing the draft EIP-8538 SHA2-128s wire protocol. Use the chain's documented address and gas schedule. A zero target disables native calls. The constructor rejects targets with code, and the adapter checks again immediately before each native call; a target that gains code or an EIP-7702 delegation falls back to Solidity. [Adapter source](../examples/PrecompileFallbackExample.sol) · [EIP-8538 proposal](https://github.com/ethereum/EIPs/pull/12812/files)
+2. For an empty context, the adapter sends `pk || sig || m` with no selector, padding, or length words (`7,888 + m.length` bytes, or `7,920` bytes for a 32-byte message). The call caps forwarded gas and copies at most 32 bytes of returndata. A successful call returning exactly 32 bytes with word `1` accepts; word `0` is a final rejection. Select Pure mode with an empty context on the signer and put application domain binding in the signed message.
+3. A failed call, wrong return length, or word greater than `1` triggers the Solidity fallback. A nonempty context goes directly to Solidity with the original context and message. Budget for both the capped native attempt and the full Solidity call on this route. The fixtures mock responses at a codeless address and check fallback behavior and final rejection. Test the actual native target with positive and negative vectors on the intended chain before enabling it. [Transport fixtures](../test/IntegrationExamples.t.sol)
+
 ## Before you integrate
 
-- **Budget gas for the full transaction.** With a 32-byte message and empty context, `verifyPure` takes 8,196 B of calldata. The `openssl-message-32` fixture used 826,860 gas inside the verifier, giving a standalone estimate of 975,456 gas. Gas varies with the signature and calldata. Simulate the full account transaction and include any L2 data fees. [Calldata and gas](INTEGRATION.md#calldata-and-gas)
-- **Do not rely on the canonical ERC-4337 mempool.** A UserOperation carrying the raw signature is at least 8,320 B, above the 8,192 B limit in ERC-7562. Solidity verification also exceeds the 500,000 verification gas limit. Use a regular transaction through a relayer, or a bundler that explicitly accepts both.
+- **Budget gas for the full transaction.** Simulate the full account transaction, include any L2 data fees, and check the [calldata and gas breakdown](#calldata-and-gas).
+- **Do not rely on the canonical ERC-4337 mempool.** Use a regular transaction through a relayer, or a bundler that explicitly accepts both the raw signature size and verification gas.
 - **Check lengths before broadcasting.** Early rejection saves execution gas, but the transaction still pays for the calldata it carries.
-- **Remove classical bypasses.** An ECDSA owner, module or recovery path that can still act alone leaves the account with classical security.
-- **Test rejection as well as acceptance.** Cover a changed message, key and signature, the wrong chain and a replayed nonce.
+- **Remove classical bypasses.** An ECDSA owner, module, or recovery path that can still act alone leaves the account with classical security.
+- **Test rejection as well as acceptance.** Cover a changed message, key, and signature, the wrong chain, and a replayed nonce.
