@@ -1,6 +1,6 @@
 {
   "name": "@glaux-eth/slh-dsa-verifier",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ABI, bytecode, and calldata helpers for the Glaux SLH-DSA-SHA2-128s EVM verifier",
   "license": "MIT",
   "type": "module",

@@ -2,7 +2,7 @@
 
 Verify a FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) signature from a contract, an ERC-7913 account, or a JavaScript or TypeScript client. The [ABI and gas reference](INTEGRATION.md) covers signing inputs, calldata costs and the other example contracts.
 
-**Unaudited. Use for testing only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md)
+**Unaudited. Testnets and local tests only.** All four deployments are testnet candidates (`canonical: false`). [Security policy](../SECURITY.md)
 
 | Path | Use it when | Signed message |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ On another test chain, deploy the locked build yourself and check the same hash.
 ### Call it from Solidity
 
 ```sh
-forge install glaux-eth/slh-dsa-verifier@v0.1.0
+forge install glaux-eth/slh-dsa-verifier@v0.2.0
 ```
 
 Add this line to `remappings.txt` and compile with Solidity `0.8.28`.
@@ -95,7 +95,7 @@ A `true` result says nothing about authorization. Your contract must choose the 
 
 ## 2. ERC-7913 adapter
 
-[`src/Erc7913SlhVerifier.sol`](../src/Erc7913SlhVerifier.sol) implements [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) on top of the shared verifier. For the remapping above, pin a revision that contains the adapter. Use this import in your deployment script.
+[`src/Erc7913SlhVerifier.sol`](../src/Erc7913SlhVerifier.sol) implements [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) on top of the shared verifier. It ships in `v0.2.0` and works with the remapping above. Use this import in your deployment script.
 
 ```solidity
 import {Erc7913SlhVerifier} from "slh-dsa-verifier/Erc7913SlhVerifier.sol";
@@ -117,10 +117,10 @@ function verify(bytes calldata key, bytes32 hash, bytes calldata signature) exte
 
 ### Deploy the adapter
 
-The optional adapter is outside the `v0.1.0` release and the [focused audit scope](../AUDIT_SCOPE.md). Its constructor pins the verifier address and requires the locked runtime hash. It rechecks the code hash before verification. The candidate address above belongs to the underlying verifier. After [checking that deployment](#check-the-deployment), deploy the adapter on the same testnet and record its address for the signer. The third argument, `address(0)`, disables native precompile calls.
+The optional adapter is unaudited and outside the [focused audit scope](../AUDIT_SCOPE.md). Its constructor pins the verifier address and requires the locked runtime hash. It rechecks the code hash before verification. The candidate address above belongs to the underlying verifier. After [checking that deployment](#check-the-deployment), deploy the adapter on the same testnet and record its address for the signer. The third argument, `address(0)`, disables native precompile calls.
 
 ```sh
-git clone https://github.com/glaux-eth/slh-dsa-verifier.git
+git clone --branch v0.2.0 https://github.com/glaux-eth/slh-dsa-verifier.git
 cd slh-dsa-verifier
 forge create src/Erc7913SlhVerifier.sol:Erc7913SlhVerifier \
   --rpc-url "$SLH_RPC_URL" --account "$DEPLOYER_ACCOUNT" --broadcast \
@@ -196,10 +196,10 @@ forge test --offline --match-path 'test/Erc7913*.t.sol'
 
 ## 3. JavaScript and TypeScript
 
-[`@glaux-eth/slh-dsa-verifier@0.1.0`](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier) is an ESM package with TypeScript declarations and zero runtime dependencies. It encodes calls and decodes results. It does not generate keys or sign.
+[`@glaux-eth/slh-dsa-verifier@0.2.0`](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier/v/0.2.0) is an ESM package with TypeScript declarations and zero runtime dependencies. It encodes calls and decodes results. It does not generate keys or sign. The functions below call the verifier directly. For the ERC-7913 helpers added in `0.2.0`, see the [package README](../packages/npm/README.md#erc-7913-adapter).
 
 ```sh
-npm i @glaux-eth/slh-dsa-verifier@0.1.0
+npm i @glaux-eth/slh-dsa-verifier@0.2.0
 ```
 
 | Function | Argument order |
