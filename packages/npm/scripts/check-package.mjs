@@ -8,7 +8,7 @@ const manifest = readJson(new URL("package.json", packageRoot));
 const lock = readParityLock();
 
 assert.equal(manifest.name, "@glaux-eth/slh-dsa-verifier");
-assert.equal(manifest.version, "0.1.0");
+assert.equal(manifest.version, "0.2.0");
 assert.equal(manifest.license, "MIT");
 const rootLicense = readFileSync(new URL("../../LICENSE", packageRoot), "utf8");
 assert.ok(rootLicense.startsWith("MIT License"), "Root LICENSE must start with MIT License");

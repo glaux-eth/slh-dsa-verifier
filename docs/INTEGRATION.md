@@ -2,14 +2,14 @@
 
 For copy-paste setup through Solidity, ERC-7913 or npm, start with the [integration guide](INTEGRATION_GUIDE.md).
 
-`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.1.0` and the integration examples are unaudited. The [testnet deployments](../README.md#testnet-deployments) are candidates (`canonical: false`). Keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
+`GlauxSlhVerifier` verifies Pure `SLH-DSA-SHA2-128s` signatures on the EVM. Version `v0.2.0` and the integration examples are unaudited. The [testnet deployments](../README.md#testnet-deployments) are candidates (`canonical: false`). Keep real funds out of these deployments. [Security policy](../SECURITY.md) · [Audit request](../AUDIT_REQUEST.md)
 
 ## Install and deploy
 
 Run this in your Foundry project.
 
 ```sh
-forge install glaux-eth/slh-dsa-verifier@v0.1.0
+forge install glaux-eth/slh-dsa-verifier@v0.2.0
 ```
 
 Add this line to your project's `remappings.txt` and use Solidity `0.8.28`.

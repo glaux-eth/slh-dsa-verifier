@@ -1,6 +1,8 @@
 # @glaux-eth/slh-dsa-verifier
 
-The zero-dependency ESM package for the Glaux Ethereum and EVM verifier for Pure SLH-DSA-SHA2-128s (SPHINCS+, FIPS 205). It includes the contract ABI, deployment bytecode, runtime code hash, and TypeScript declarations.
+The zero-dependency ESM package for the Glaux Ethereum and EVM verifier for Pure SLH-DSA-SHA2-128s (SPHINCS+, FIPS 205). It includes the contract ABI, deployment bytecode, runtime code hash, and TypeScript declarations. Version 0.2.0 adds the ABI, calldata and signer helpers for the optional ERC-7913 adapter. [Changelog](https://github.com/glaux-eth/slh-dsa-verifier/blob/main/CHANGELOG.md)
+
+**Unaudited. Use for testing only.**
 
 ```sh
 npm install @glaux-eth/slh-dsa-verifier
@@ -52,7 +54,7 @@ Malformed input throws `TypeError` and invalid lengths throw `RangeError`. The d
 
 ## ERC-7913 adapter
 
-These helpers target a deployment of [`Erc7913SlhVerifier`](https://github.com/glaux-eth/slh-dsa-verifier/blob/main/docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter), for example as a signer in OpenZeppelin `MultiSignerERC7913`. The adapter is a separate contract from the verifier above. Passing the verifier address as the adapter address produces a signer that cannot verify. The adapter is outside the focused audit scope, and this package does not include its address or bytecode. Deploy it yourself and check the chain ID and deployment before use.
+These helpers require version 0.2.0 or later. They target a deployment of [`Erc7913SlhVerifier`](https://github.com/glaux-eth/slh-dsa-verifier/blob/main/docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter), for example as a signer in OpenZeppelin `MultiSignerERC7913`. The adapter source ships in the repository's `v0.2.0` release as `src/Erc7913SlhVerifier.sol`. The adapter is a separate contract from the verifier above. Passing the verifier address as the adapter address produces a signer that cannot verify. The adapter is outside the focused audit scope, and this package does not include its address or bytecode. Deploy it yourself and check the chain ID and deployment before use.
 
 ```js
 import {
