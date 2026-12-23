@@ -177,6 +177,7 @@ Report vulnerabilities through [GitHub Security Advisories](https://github.com/g
 ## Related projects
 
 - [`glaux`](https://github.com/glaux-eth/glaux) is the reference smart account and the source of the standalone verifier. [Source and commit pin](parity.lock.json)
+- [`leansphincs-verifier`](https://github.com/glaux-eth/leansphincs-verifier) provides a standalone EVM verifier for `leanSPHINCS-160` signatures.
 - [`pq-stark-prover`](https://github.com/glaux-eth/pq-stark-prover) provides off-chain proving and EVM verification for batches of SLH-DSA signatures.
 - [`fips205-evm-bench`](https://github.com/glaux-eth/fips205-evm-bench) provides conformance and transport benchmarks.
 - [`glaux-eth/.github`](https://github.com/glaux-eth/.github) contains the organization profile and security policy.
@@ -184,6 +185,8 @@ Report vulnerabilities through [GitHub Security Advisories](https://github.com/g
 ## Attribution
 
 Written by Samuele Martinalli ([@bernalli](https://github.com/bernalli)).
+
+AI tools assisted with implementation and review.
 
 Released under the [MIT license](LICENSE). See [NOTICE](NOTICE) for source and test data attribution.
 
