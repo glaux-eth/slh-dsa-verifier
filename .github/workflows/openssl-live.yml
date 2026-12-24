@@ -1,0 +1,101 @@
+name: OpenSSL live
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  openssl-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a
+        with:
+          version: v1.7.1
+          cache: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+
+      - name: Install the pinned Solidity compiler
+        run: |
+          compiler_dir=$(mktemp -d)
+          trap 'rm -f -- "$compiler_dir/solc-0.8.28"; rmdir "$compiler_dir"' EXIT
+          curl --fail --silent --show-error --location --retry 3 \
+            --connect-timeout 15 --max-time 120 --proto '=https' --proto-redir '=https' \
+            https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.28+commit.7893614a \
+            -o "$compiler_dir/solc-0.8.28"
+          (
+            cd "$compiler_dir"
+            sha256sum --check <<'SHA256'
+          9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  solc-0.8.28
+          SHA256
+          )
+          install -D -m 0755 "$compiler_dir/solc-0.8.28" "$HOME/.svm/0.8.28/solc-0.8.28"
+
+      - name: Build the pinned OpenSSL release
+        env:
+          OPENSSL_VERSION: 3.5.4
+          OPENSSL_SHA256: 967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99
+        run: |
+          build_dir=$(mktemp -d)
+          prefix="$RUNNER_TEMP/openssl-$OPENSSL_VERSION"
+          curl --fail --silent --show-error --location --retry 3 \
+            --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
+            "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz" \
+            -o "$build_dir/openssl.tar.gz"
+          echo "$OPENSSL_SHA256  $build_dir/openssl.tar.gz" | sha256sum --check
+          mkdir "$build_dir/source"
+          tar -xzf "$build_dir/openssl.tar.gz" -C "$build_dir/source" --strip-components=1
+          cd "$build_dir/source"
+          ./Configure --prefix="$prefix" --openssldir="$prefix/ssl" no-shared no-tests
+          make -j"$(nproc)" build_sw
+          make install_sw install_ssldirs
+          "$prefix/bin/openssl" version
+          echo "OPENSSL=$prefix/bin/openssl" >> "$GITHUB_ENV"
+
+      # OPENSSL is set, so an unsuitable binary fails the integration tests instead of skipping them.
+      - name: Test the vector generator
+        run: python3 scripts/test_verify_openssl_live.py --verbose
+
+      - name: Generate live OpenSSL vectors
+        run: python3 scripts/verify_openssl_live.py --output out/openssl-live/vectors.json
+
+      - name: Verify live signatures on Prague
+        env:
+          LIVE_OUT: out
+          LIVE_CACHE: cache/openssl-prague
+        run: &live-test |
+          forge test --offline --match-path test/OpensslLive.t.sol --out "$LIVE_OUT" \
+            --cache-path "$LIVE_CACHE" --json > "$RUNNER_TEMP/openssl-live-results.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          results = json.loads((Path(os.environ['RUNNER_TEMP']) / 'openssl-live-results.json').read_text())
+          tests = [result for suite in results.values() for result in suite['test_results'].values()]
+          if not tests or any(test['status'] != 'Success' for test in tests):
+              raise SystemExit('Live OpenSSL tests must all pass with zero skipped')
+          print(f"{len(tests)} live OpenSSL tests passed, 0 skipped")
+          PY
+
+      - name: Verify live signatures on Osaka
+        env:
+          FOUNDRY_CONFIG: foundry.osaka.toml
+          LIVE_OUT: out-osaka
+          LIVE_CACHE: cache/openssl-osaka
+        run: *live-test
