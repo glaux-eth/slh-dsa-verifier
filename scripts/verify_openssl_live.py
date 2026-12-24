@@ -142,11 +142,18 @@ def verify(binary, directory, message, context, signature):
         binary, "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey", directory / "pub.der",
         "-in", message_path, "-sigfile", signature_path, *context_options(context),
     )
-    if result.returncode == 0 and "Signature Verified Successfully" in result.stdout:
+    verdict = result.stdout.strip()
+    if result.returncode == 0 and verdict == "Signature Verified Successfully":
         return True
-    if result.returncode != 0 and "Signature Verification Failure" in result.stdout:
-        return False
-    raise OpensslError(f"openssl pkeyutl gave no verdict (exit {result.returncode}): {result.stderr.strip()}")
+    stderr = result.stderr.strip()
+    if result.returncode == 1 and verdict == "Signature Verification Failure":
+        # pkeyutl prints the same verdict for verification and raw input read failures.
+        # A plain mismatch can leave one generic EVP_DigestVerify error on stderr.
+        mismatch = ":digital envelope routines:EVP_DigestVerify:provider signature failure:"
+        if not stderr or (mismatch in stderr and "\n" not in stderr):
+            return False
+    detail = stderr or verdict or "no output"
+    raise OpensslError(f"openssl pkeyutl gave no verdict (exit {result.returncode}): {detail}")
 
 
 def flip_bit(data, index):

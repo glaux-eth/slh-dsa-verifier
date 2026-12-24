@@ -28,6 +28,10 @@ ACVP = SCRIPTS.parent / "test/vectors/acvp"
 PK = bytes(range(32))
 VERSION = "OpenSSL 3.5.0 8 Apr 2025 (Library: OpenSSL 3.5.0 8 Apr 2025)\n"
 LISTING = "  { 2.16.840.1.101.3.4.3.20, id-slh-dsa-sha2-128s, SLH-DSA-SHA2-128s } @ default\n"
+PROVIDER_VERIFY_FAILURE = (
+    "0011:error:030000EA:digital envelope routines:EVP_DigestVerify:"
+    "provider signature failure:crypto/evp/m_sigver.c:785:SLH-DSA-SHA2-128s digest_verify\n"
+)
 
 
 def unhex(value):
@@ -253,12 +257,29 @@ class OfflineTest(unittest.TestCase):
                 live.generate_fixture("openssl")
 
     def test_operational_failure_is_not_a_rejection(self):
-        self.use(lambda command, **_: subprocess.CompletedProcess(command, 1, "", "cannot load key"))
-        with (
-            tempfile.TemporaryDirectory() as name,
-            self.assertRaisesRegex(live.OpensslError, "cannot load key"),
+        failure = "Signature Verification Failure\n"
+        for code, stdout, stderr, detail in (
+            (1, "", "cannot load key", "cannot load key"),
+            (1, failure, "Error reading input file\n", "Error reading input file"),
+            (1, failure, PROVIDER_VERIFY_FAILURE + "Error reading input file\n", "Error reading input file"),
+            (-9, failure, "", "exit -9"),
         ):
-            live.verify("openssl", Path(name), b"message", b"", bytes(live.SIG_BYTES))
+            result = subprocess.CompletedProcess([], code, stdout, stderr)
+            with (
+                self.subTest(code=code, stderr=stderr),
+                mock.patch.object(live, "run", return_value=result),
+                tempfile.TemporaryDirectory() as name,
+                self.assertRaisesRegex(live.OpensslError, detail),
+            ):
+                live.verify("openssl", Path(name), b"message", b"", bytes(live.SIG_BYTES))
+
+    def test_signature_mismatch_with_provider_diagnostic_is_a_rejection(self):
+        result = subprocess.CompletedProcess([], 1, "Signature Verification Failure\n", PROVIDER_VERIFY_FAILURE)
+        with (
+            mock.patch.object(live, "run", return_value=result),
+            tempfile.TemporaryDirectory() as name,
+        ):
+            self.assertFalse(live.verify("openssl", Path(name), b"message", b"", bytes(live.SIG_BYTES)))
 
     def test_rejects_long_contexts(self):
         self.assertEqual(live.context_options(b""), [])
