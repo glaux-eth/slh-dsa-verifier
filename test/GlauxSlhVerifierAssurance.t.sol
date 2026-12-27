@@ -16,7 +16,7 @@ contract GlauxSlhVerifierAssuranceTest is Test {
     }
 
     function test_forsHashRejectsPrecompileRevert() public {
-        _assertHashFailure(0x03, true, 0);
+        _assertHashFailure(0x03, true, 32);
     }
 
     function test_forsHashRejectsShortReturn() public {
@@ -32,7 +32,7 @@ contract GlauxSlhVerifierAssuranceTest is Test {
     }
 
     function test_wotsChainRejectsPrecompileRevert() public {
-        _assertHashFailure(0x00, true, 0);
+        _assertHashFailure(0x00, true, 32);
     }
 
     function test_wotsChainRejectsShortReturn() public {
@@ -94,6 +94,9 @@ contract GlauxSlhVerifierAssuranceTest is Test {
         _assertMutationRejected(code, 4, 0xf1, "CALL");
         _assertMutationRejected(code, 4, 0x34, "second CALLVALUE");
         _assertMutationRejected(code, 329, 0x03, "STATICCALL target");
+        // PUSH2 and PUSH3 at pc 327 absorb the target sequence but leave the bytes before STATICCALL unchanged.
+        _assertMutationRejected(code, 327, 0x61, "target inside PUSH2 immediate");
+        _assertMutationRejected(code, 327, 0x62, "target inside PUSH3 immediate");
         _assertMutationRejected(code, SEPARATOR_PC - 1, 0x60, "truncated PUSH");
     }
 
@@ -137,7 +140,8 @@ contract GlauxSlhVerifierAssuranceTest is Test {
         bytes memory prefix = bytes.concat(prefixBase, adrsType);
         assertEq(prefix.length, 74);
         if (shouldRevert) {
-            vm.mockCallRevert(SHA256, prefix, "");
+            // With 32 bytes of revert data the size check passes, so only the success flag can reject the call.
+            vm.mockCallRevert(SHA256, prefix, new bytes(returnLength));
         } else {
             vm.mockCall(SHA256, prefix, new bytes(returnLength));
         }

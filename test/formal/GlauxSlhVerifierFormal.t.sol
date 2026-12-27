@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {GlauxSlhVerifier} from "../../src/GlauxSlhVerifier.sol";
 
 contract GlauxSlhVerifierFormalTest is Test {
+    address private constant SHA256 = address(0x02);
     bytes32 private constant RUNTIME_HASH = 0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039;
     uint256 private constant TREE_LIMIT = 1 << 54;
     uint256 private constant LEAF_LIMIT = 512;
@@ -48,7 +49,9 @@ contract GlauxSlhVerifierFormalTest is Test {
         _assertWotsBounds(msgDigest);
     }
 
-    function test_formal_rejectsBadLengths() public view {
+    function test_formal_rejectsBadLengths() public {
+        // An all-zero signature is invalid anyway. Zero hash calls proves that the length guard rejects it.
+        vm.expectCall(SHA256, bytes(""), 0);
         bytes memory pk = new bytes(32);
         bytes memory ctx = new bytes(255);
         bytes memory sig = new bytes(7856);
@@ -83,13 +86,9 @@ contract GlauxSlhVerifierFormalTest is Test {
         assert(address(verifier).codehash == RUNTIME_HASH);
         (bool ok, bytes memory ret) =
             address(verifier).staticcall(abi.encodeCall(GlauxSlhVerifier.verifyPure, (pk, ctx, m, sig)));
-        if (ok) {
-            assert(ret.length == 32 && abi.decode(ret, (uint256)) == 0);
-        } else {
-            // Only the four-byte revert selector is needed.
-            // forge-lint: disable-next-line(unsafe-typecast)
-            assert(ret.length == 0 || bytes4(ret) != bytes4(0x4e487b71));
-        }
+        // Invalid lengths return false. A revert would violate the documented behavior.
+        assert(ok);
+        assert(ret.length == 32 && abi.decode(ret, (uint256)) == 0);
     }
 
     function _assertDomainFraming(bytes memory ctx1, bytes memory m1, bytes memory ctx2, bytes memory m2)
