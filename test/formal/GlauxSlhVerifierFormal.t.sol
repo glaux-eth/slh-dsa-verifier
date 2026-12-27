@@ -68,16 +68,10 @@ contract GlauxSlhVerifierFormalTest is Test {
     }
 
     /// @custom:halmos --panic-error-codes 0x01,0x11
-    function check_memoryNonAliasing(
-        uint256 p,
-        uint256 forsI,
-        uint256 wotsI,
-        uint256 wotsJ,
-        uint256 pathH,
-        uint256 layer
-    ) public pure {
+    function check_memoryNonAliasing(uint256 p, uint256 forsI, uint256 wotsI) public pure {
+        // Scratch offsets do not depend on the layer, chain step or path height.
         vm.assume(p >= 0x80 && p <= type(uint256).max - 4096);
-        vm.assume(forsI < 14 && wotsI < 35 && wotsJ < 15 && pathH < 12 && layer < 7);
+        vm.assume(forsI < 14 && wotsI < 35);
 
         uint256 frameEnd = p + 4096;
         uint256 scratchEnd = p + 646;
@@ -92,17 +86,11 @@ contract GlauxSlhVerifierFormalTest is Test {
         uint256 wotsNode = nodes + 16 * wotsI;
         assert(scratchEnd <= forsNode && nodes <= forsNode && forsNode + 32 <= nodesEnd);
         assert(scratchEnd <= wotsNode && nodes <= wotsNode && wotsNode + 32 <= nodesEnd);
-        assert(scratchEnd <= nodes && nodes + 224 <= nodesEnd && nodes + 560 <= nodesEnd);
+        // The mcopy sources hold exactly 14 or 35 nodes.
+        assert(forsNode + 16 <= nodes + 224 && wotsNode + 16 <= nodes + 560);
+        assert(nodes + 224 <= nodesEnd && nodes + 560 <= nodesEnd);
 
-        // Prefix zeroing covers the seed store's tail. Node writes replace the ADRS store's tail.
-        // The chain byte ends at the ADRS boundary. The node output begins at that boundary.
-        uint256 chainByte = p + 85;
-        uint256 firstNode = p + 86;
-        assert(p + 64 < chainByte && chainByte + 1 == firstNode && firstNode + 32 <= scratchEnd);
-
-        // The second path store replaces the first store's zero tail.
-        uint256 secondNode = p + 102;
-        assert(firstNode + 16 <= secondNode && secondNode + 32 <= scratchEnd);
+        _assertScratchLayout(p, scratchEnd);
     }
 
     function check_wotsStepPreservesPrefix(bytes32 w0, bytes32 w1, bytes32 w2, bytes32 w3, bytes32 guard, uint256 j)
@@ -134,9 +122,10 @@ contract GlauxSlhVerifierFormalTest is Test {
     }
 
     function check_wotsStoreMasksLowHalf(bytes32 outWord) public pure {
-        bytes32 masked = _maskNode(outWord);
-        assert(masked >> 128 == outWord >> 128);
-        assert(uint128(uint256(masked)) == 0);
+        // The 86 leading bytes place the output word at p+86.
+        bytes32 node = _wotsStore(abi.encodePacked(bytes32(0), bytes32(0), bytes22(0), outWord));
+        assert(node >> 128 == outWord >> 128);
+        assert(uint128(uint256(node)) == 0);
     }
 
     /// @custom:halmos --loop 33
@@ -167,7 +156,20 @@ contract GlauxSlhVerifierFormalTest is Test {
 
     function check_nodeAtMasksTrailingBytes(bytes32 w1, bytes32 w2) public pure {
         vm.assume((w1 >> 128) == (w2 >> 128));
-        assert(_maskNode(w1) == _maskNode(w2));
+        bytes32 node1;
+        bytes32 node2;
+        assembly ("memory-safe") {
+            // @formal-extract:node-at:begin src/GlauxSlhVerifier.sol:64-66
+            function nodeAt(s, off) -> v {
+                v := and(calldataload(add(s, off)), not(0xffffffffffffffffffffffffffffffff))
+            }
+            // @formal-extract:node-at:end
+            // This function must be the call's entry point: w1 and w2 are read at calldata offsets 4 and 36.
+            node1 := nodeAt(4, 0)
+            node2 := nodeAt(4, 32)
+        }
+        assert(node1 == node2);
+        assert(node1 >> 128 == w1 >> 128 && uint128(uint256(node1)) == 0);
     }
 
     function test_formal_rejectsBadLengths() public {
@@ -199,9 +201,34 @@ contract GlauxSlhVerifierFormalTest is Test {
     }
 
     function test_formal_memoryNonAliasing() public pure {
-        check_memoryNonAliasing(0x80, 0, 0, 0, 0, 0);
-        check_memoryNonAliasing(0x80, 13, 34, 14, 11, 6);
-        check_memoryNonAliasing(type(uint256).max - 4096, 13, 34, 14, 11, 6);
+        check_memoryNonAliasing(0x80, 0, 0);
+        check_memoryNonAliasing(0x80, 13, 34);
+        check_memoryNonAliasing(type(uint256).max - 4096, 13, 34);
+    }
+
+    function test_formal_readBounds() public pure {
+        check_readBounds(0, 0, 0, 0, 0);
+        check_readBounds(13, 11, 6, 34, 8);
+    }
+
+    function test_formal_nodeMasks() public view {
+        bytes32 word = keccak256("node");
+        check_wotsStoreMasksLowHalf(word);
+        // The external call supplies the calldata words that the check reads.
+        this.check_nodeAtMasksTrailingBytes(word, word | bytes32(uint256(type(uint128).max)));
+    }
+
+    function test_formal_wotsStepPreservesPrefix() public view {
+        bytes32 w0 = keccak256("w0");
+        bytes32 w1 = keccak256("w1");
+        bytes32 w2 = keccak256("w2");
+        bytes32 w3 = keccak256("w3");
+        // The guard's low two bits select the echoed input window.
+        for (uint256 window = 0; window < 4; ++window) {
+            bytes32 guard = bytes32(type(uint256).max - 3 + window);
+            check_wotsStepPreservesPrefix(w0, w1, w2, w3, guard, 0);
+            check_wotsStepPreservesPrefix(w0, w1, w2, w3, guard, 14);
+        }
     }
 
     function test_formal_wotsStepExactOverlap() public view {
@@ -215,11 +242,7 @@ contract GlauxSlhVerifierFormalTest is Test {
         _wotsStep(buf, 14);
         assertEq(buf, abi.encodePacked(prefix, hex"0e", digest, suffix));
 
-        bytes32 outWord;
-        assembly ("memory-safe") {
-            outWord := mload(add(add(buf, 32), 86))
-        }
-        assertEq(_maskNode(outWord), (digest >> 128) << 128);
+        assertEq(_wotsStore(buf), (digest >> 128) << 128);
     }
 
     function test_formal_wotsChecksumAndCallBound() public pure {
@@ -312,11 +335,42 @@ contract GlauxSlhVerifierFormalTest is Test {
         assert(echoedWord == expectedWord);
     }
 
-    function _maskNode(bytes32 word) private pure returns (bytes32 masked) {
-        // The WOTS+ store at line 130 and nodeAt at line 65 use the same mask.
+    function _wotsStore(bytes memory buf) private pure returns (bytes32 node) {
+        bytes memory nodeBuffer = new bytes(32);
         assembly ("memory-safe") {
-            masked := and(word, not(0xffffffffffffffffffffffffffffffff))
+            let p := add(buf, 32)
+            let nodes := add(nodeBuffer, 32)
+            // The first slot is enough here. The memory check covers every slot offset.
+            let i := 0
+            // @formal-extract:wots-store:begin src/GlauxSlhVerifier.sol:130-130
+            mstore(add(nodes, mul(i, 16)), and(mload(add(p, 86)), not(0xffffffffffffffffffffffffffffffff)))
+            // @formal-extract:wots-store:end
+            node := mload(nodes)
         }
+    }
+
+    function _assertScratchLayout(uint256 p, uint256 scratchEnd) private pure {
+        uint256 adrs = p + 64;
+        uint256 firstNode = p + 86;
+        uint256 secondNode = p + 102;
+
+        // The zero stores at p+16 and p+48 clear the seed store's tail and leave no gap before ADRS.
+        // The last one ends inside the 22 ADRS bytes, which are written before the first tree hash.
+        assert(p + 32 <= p + 48 && (p + 16) + 32 == p + 48);
+        assert(adrs <= (p + 48) + 32 && (p + 48) + 32 <= adrs + 22);
+
+        // Node writes replace the ADRS store's ten-byte tail.
+        assert(adrs + 22 == firstNode && adrs + 32 <= firstNode + 16);
+
+        // The chain byte is the last ADRS byte. The 32-byte output begins at the node.
+        assert(adrs < p + 85 && (p + 85) + 1 == firstNode && firstNode + 32 <= scratchEnd);
+
+        // The second path store replaces the first store's zero tail.
+        assert(firstNode + 16 == secondNode && secondNode + 32 <= scratchEnd);
+
+        // Hash inputs end after one node, two nodes, or the 14 or 35 nodes copied by mcopy.
+        assert(p + 102 == firstNode + 16 && p + 118 == secondNode + 16);
+        assert(firstNode + 14 * 16 <= scratchEnd && firstNode + 35 * 16 == scratchEnd);
     }
 
     function _assertValidCall(bytes memory input) private view {
