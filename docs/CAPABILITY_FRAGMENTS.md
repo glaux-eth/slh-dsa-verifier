@@ -2,15 +2,15 @@
 
 ## Overview & Key Properties
 
-SLH-DSA capability fragments let many delegated keys sign under one class public key. Each delegate produces a standard FIPS 205 `SLH-DSA-SHA2-128s` (SPHINCS+) signature, and the unmodified `GlauxSlhVerifier` accepts it. A policy executor derives the delegate's fragment ID from the signature and applies spending limits, a nonce, revocation and an optional duress freeze.
+Give many delegates access to a shared ETH spending policy with one on-chain setup per class. Each delegate has its own signing key, nonce, and revocation bit. The class shares the per-call cap and period budget. Each delegate produces a standard FIPS 205 `SLH-DSA-SHA2-128s` (SPHINCS+) signature that the unmodified `GlauxSlhVerifier` accepts, and the policy executor tracks per-fragment nonces, revocation bits, and an optional duress freeze without per-delegate enrollment transactions. [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L72-L74)
 
 **Unaudited research. Use on testnets only.** The shared verifier deployments are candidates (`canonical: false`). See [use cases and trade-offs](#use-cases--honest-trade-offs), [measurements](#verified-measurements-prague--osaka) and [reproduction commands](#exact-reproduction-commands).
 
-To land in its assigned fragment, the signer searches keyed `R = PRF_msg` candidates. The executor recovers the fragment ID with `fragmentOf`. [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol) · [Gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564)
+### How fragments work
 
-A fragment is one XMSS subtree at a fixed SLH-DSA hypertree layer `j`. Its ID is the high `54 − 9j` bits of the `idx_tree` output from `H_msg`. The executor pins one class public key and one layer. The issuer certifies each fragment's subtree root off chain using the parent WOTS+ leaf. The fragment signing key holder assembles `R`, the FORS signature, and the lower XMSS signatures with the certified upper authentication chain. The executor applies its configured policy to the verified class member and uses the fragment ID to check the nonce, revocation status, and duress commitment. [Reference signer](../scripts/fragments/slh_fragments.py#L601) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L120)
+A fragment is one XMSS subtree at a fixed SLH-DSA hypertree layer `j`. Its ID is the high `54 − 9j` bits of the `idx_tree` output from `H_msg`. To land in its assigned fragment, the signer searches keyed `R = PRF_msg` candidates. The executor recovers the fragment ID with `fragmentOf`. [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol) · [Gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564)
 
-Zero on-chain enrollment means deploying one policy configuration per class and accepting valid fragment signatures without registering each fragment or making an enrollment transaction. Issuance still happens off chain, and the executor tracks per-fragment nonces and revocation bits. Every fragment in the class shares the same native ETH per-call cap and period budget. [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L72-L74)
+The executor pins one class public key and one layer. The issuer certifies each fragment's subtree root off chain using the parent WOTS+ leaf. The fragment signing key holder assembles `R`, the FORS signature, and the lower XMSS signatures with the certified upper authentication chain. Issuance still happens off chain, and the executor applies its configured policy to the verified class member using the fragment ID to check the nonce, revocation status, and duress commitment. [Reference signer](../scripts/fragments/slh_fragments.py#L601) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L120)
 
 ### Signed request and verifier ABI
 
@@ -42,7 +42,7 @@ Both profiles compile the same verifier bytecode for Prague. The [fork probe](..
 
 [FragmentGasProbe](../test/fragments/SlhCapabilityFragments.t.sol#L24) measures each external call from a fresh call frame, including argument encoding and call overhead. The figures exclude transaction intrinsic gas and calldata fees.
 
-| Measurement | Prague | Osaka (isolated) |
+| Measurement | Prague, default call settings | Osaka, isolated calls |
 | --- | ---: | ---: |
 | `verifyPure`, A (`j=5`) | 856,821 gas | 856,821 gas |
 | `verifyPure`, D (`j=4`) | 791,036 gas | 793,536 gas |
@@ -52,7 +52,9 @@ Both profiles compile the same verifier bytecode for Prague. The [fork probe](..
 | Locked `GlauxSlhVerifier` runtime | 2,058 B | 2,058 B |
 | Fragment suite | 21/21 passed | 21/21 passed |
 
-In the [gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564), A spends 1 ETH with empty target calldata. The nonce advances from 0 to 1, `periodSpent` starts at zero, and the recipient is cold. The [fixture](../test/fragments/SlhCapabilityFragments.t.sol#L99) disables both the `pqRoot` pin and duress commitment. On Prague, earlier calls have warmed the verifier and executor by the time of the **946,291 gas** spend. On isolated Osaka, each probe call starts with the verifier and executor cold. Running Prague with `--isolate` reproduced all four Osaka gas figures.
+Prague with `--isolate` matched all four Osaka gas figures.
+
+In the [gas test](../test/fragments/SlhCapabilityFragments.t.sol#L564), A spends 1 ETH with empty target calldata. The nonce advances from 0 to 1, `periodSpent` starts at zero, and the recipient is cold. The [fixture](../test/fragments/SlhCapabilityFragments.t.sol#L99) disables both the `pqRoot` pin and duress commitment. On Prague, earlier calls have warmed the verifier and executor by the time of the **946,291 gas** spend. On isolated Osaka, each probe call starts with the verifier and executor cold.
 
 The **5,775 gas** Prague measurement covers a standalone external `fragmentOf` call. The [executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L159) calls `fragmentOf` internally, so the standalone figure cannot be used as its incremental cost.
 
@@ -118,7 +120,7 @@ If you need a few long-lived delegates with different permissions, separate keys
 
 ## Exact Reproduction Commands
 
-Run from the repository root with Python 3.11 or later, Foundry 1.7.1, and Solidity 0.8.28 installed.
+Run from the repository root with Python 3.11 or later, Foundry 1.7.1, and Solidity 0.8.28 installed. The parity checks also require Node.js.
 
 ### Python vectors
 
