@@ -2,11 +2,12 @@
 
 Research artifact. Unaudited. The test key material is derived from a public seed and must never protect value.
 
-This PoC leaves `src/GlauxSlhVerifier.sol`, `foundry.toml`, `parity.lock.json` and `test/vectors/acvp/` untouched.
+The frozen v0.1.0 files `src/GlauxSlhVerifier.sol`, `src/ISlhDsaVerifier.sol` and `foundry.toml` remain byte-identical to `72ab0f7`.
+Version `v0.2.0` added `src/Erc7913SlhVerifier.sol`, `src/VerifierCodehash.sol` and the OP Sepolia entry in `parity.lock.json`.
 See the [capability fragments guide](../../docs/CAPABILITY_FRAGMENTS.md) for gas measurements and limitations.
 
 ```sh
-git diff 72ab0f7 -- src/ parity.lock.json foundry.toml   # must print nothing
+git diff 72ab0f7 -- src/GlauxSlhVerifier.sol src/ISlhDsaVerifier.sol foundry.toml   # must print nothing
 ```
 
 ## Artifacts
