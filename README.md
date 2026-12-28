@@ -1,8 +1,8 @@
 # SLH-DSA verifier for the EVM
 
-Verify post-quantum signatures on chain from wallets, smart accounts and protocols. `GlauxSlhVerifier` implements FIPS 205 Pure `SLH-DSA-SHA2-128s` (SPHINCS+) in Solidity using the SHA-256 precompile. [FIPS 205 standard](https://doi.org/10.6028/NIST.FIPS.205)
+Add standardized post-quantum signature checks to an Ethereum wallet or smart account using the existing SHA-256 precompile. The verifier implements FIPS 205 Pure `SLH-DSA-SHA2-128s` in 2,058 bytes and used about 832,000 execution gas at the accepted-signature median. [FIPS 205 standard](https://doi.org/10.6028/NIST.FIPS.205)
 
-**2,058 B runtime · 127 SLOC · 0 storage slots · Identical bytecode on Prague and Osaka.** [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
+**2,058 B runtime · 0 storage slots · Identical bytecode on Prague and Osaka.** [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
 
 **Unaudited. Testnets and local tests only.** [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
 
@@ -25,7 +25,7 @@ forge install glaux-eth/slh-dsa-verifier@v0.2.0
 
 Use exactly Solidity `0.8.28` and add `slh-dsa-verifier/=lib/slh-dsa-verifier/src/` to your Foundry remappings.
 
-Pass the constructor a [testnet candidate](#testnet-deployments), or deploy the [locked build](docs/INTEGRATION_GUIDE.md#locked-build-settings) once on your test chain. The constructor checks the verifier's runtime code hash at deployment.
+Pass the deployed verifier address to `Example`. Use a listed [testnet candidate](#testnet-deployments) or deploy the [locked build](docs/INTEGRATION_GUIDE.md#locked-build-settings) on your test chain. `Example` checks the verifier's runtime code hash when it is constructed.
 
 ```solidity
 // SPDX-License-Identifier: MIT
@@ -68,11 +68,11 @@ Example consumer = new Example(localVerifier);
 npm i @glaux-eth/slh-dsa-verifier@0.2.0
 ```
 
-The ESM package includes the ABI, locked bytecode, code hashes, TypeScript declarations and calldata helpers. Version `0.2.0` adds the ERC-7913 adapter ABI, calldata and return helpers, and a 52-byte signer packer. It has zero runtime dependencies. The guide shows how to check the chain and deployed bytecode before an `eth_call`. [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) · [Package README](packages/npm/README.md)
+The zero-dependency ESM package exports the verifier ABI, locked bytecode, code hashes, TypeScript declarations, calldata and return helpers, plus ABI, calldata, and return helpers and a 52-byte signer encoder for the optional ERC-7913 adapter. Helpers are also available from `@glaux-eth/slh-dsa-verifier/calldata`. The guide shows how to check the chain and deployed bytecode before an `eth_call`. [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) · [Package README](packages/npm/README.md)
 
 ### ERC-7913 adapter
 
-[`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional, separately deployed wrapper that calls the pinned verifier. It ships in `v0.2.0` and works with the remapping above. The `v0.1.0` tag only provides the core verifier and interface under `src/`. The adapter is unaudited and outside the [focused audit scope](AUDIT_SCOPE.md).
+[`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional, separately deployed wrapper around the pinned verifier and works with the remapping above. It is unaudited and outside the [focused audit scope](AUDIT_SCOPE.md).
 
 ```solidity
 import {Erc7913SlhVerifier} from "slh-dsa-verifier/Erc7913SlhVerifier.sol";
@@ -82,7 +82,7 @@ For OpenZeppelin `SignerERC7913`, `MultiSignerERC7913` or an ERC-7913-aware vali
 
 ### Other examples
 
-Use the [examples](examples/README.md) from `v0.2.0` or later. They call the frozen verifier, whose runtime is unchanged since `v0.1.0`. The examples are unaudited. The Safe and rescue examples bundled with the `v0.1.0` tag use older signing formats.
+These unaudited [examples](examples/README.md) call the frozen verifier. See the [changelog](CHANGELOG.md) and [examples guide](examples/README.md) for historical signing formats.
 
 - [Safe contract signer](examples/SafeSlhSignerExample.sol) supports ERC-1271 and the legacy Safe bytes overload.
 - [EIP-7702 rescue delegate](examples/Eip7702SlhDelegateExample.sol) allows a one-time native ETH sweep.
