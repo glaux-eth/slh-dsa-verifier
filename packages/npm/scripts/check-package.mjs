@@ -25,9 +25,12 @@ for (const field of ["optionalDependencies", "peerDependencies"]) {
 assert.deepEqual(manifest.bundleDependencies ?? [], []);
 assert.deepEqual(manifest.bundledDependencies ?? [], []);
 assert.deepEqual(manifest.exports, {
-  ".": { types: "./src/index.d.ts", import: "./src/index.mjs" },
-  "./calldata": { types: "./src/calldata.d.ts", import: "./src/calldata.mjs" },
+  ".": { types: "./src/index.d.ts", import: "./src/index.mjs", default: "./src/index.mjs" },
+  "./calldata": { types: "./src/calldata.d.ts", import: "./src/calldata.mjs", default: "./src/calldata.mjs" },
 });
+for (const conditions of Object.values(manifest.exports)) {
+  assert.deepEqual(Object.keys(conditions), ["types", "import", "default"]);
+}
 
 const calldataExports = [
   "ERC7913_INVALID_VALUE",
@@ -109,6 +112,26 @@ for (const { address, canonical } of lockedDeployments) {
   assert.equal(canonical, false);
 }
 
+const declarations = readFileSync(new URL("src/index.d.ts", packageRoot), "utf8")
+  .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, " ");
+const lockedLiteralTypes = {
+  GLAUX_SLH_VERIFIER_RUNTIME_CODEHASH: JSON.stringify(lock.runtime_keccak),
+  GLAUX_SLH_VERIFIER_CREATION_CODEHASH: JSON.stringify(lock.initcode_keccak),
+  GLAUX_SLH_VERIFIER_RUNTIME_SIZE: String(lock.runtime_bytes),
+  GLAUX_SLH_VERIFIER_CREATION_SIZE: String(lock.initcode_bytes),
+  CANONICAL_CANDIDATE_ADDRESS: JSON.stringify(lockedDeployments[0].address),
+  // The lock pins membership and the runtime export also fixes tuple order.
+  TESTNET_CANDIDATE_CHAIN_IDS: `readonly [${pkg.TESTNET_CANDIDATE_CHAIN_IDS.join(", ")}]`,
+};
+const literalTokens = (type) => type.match(/"[^"\r\n]*"|\w+|\S/g);
+for (const [name, expected] of Object.entries(lockedLiteralTypes)) {
+  const pattern = new RegExp(`^[ \\t]*export\\s+declare\\s+const\\s+${name}\\s*:\\s*([^;]+);`, "gm");
+  const matches = [...declarations.matchAll(pattern)];
+  assert.equal(matches.length, 1, `src/index.d.ts must declare ${name} exactly once`);
+  assert.deepEqual(literalTokens(matches[0][1]), literalTokens(expected),
+    `src/index.d.ts ${name} must match the locked literal type ${expected}`);
+}
+
 const expectedPaths = {
   "": ["README.md", "package.json", "scripts/", "src/", "test/"],
   "scripts/": ["check-package.mjs", "generate-artifact.mjs", "license.mjs", "parity.mjs"],
@@ -132,4 +155,4 @@ for (const [directory, expected] of Object.entries(expectedPaths)) {
 }
 assert.deepEqual([...manifest.files].sort(), expectedPaths["src/"].map((file) => `src/${file}`));
 
-console.log("Verified package exports, dependency-free metadata, parity lock, ABI selector, lifecycle hooks, and file list.");
+console.log("Verified package exports, dependency-free metadata, parity lock, TypeScript literals, ABI selector, lifecycle hooks, and file list.");

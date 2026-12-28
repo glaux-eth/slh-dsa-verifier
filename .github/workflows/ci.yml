@@ -155,8 +155,37 @@ jobs:
           from pathlib import Path
 
           results = json.loads((Path(os.environ['RUNNER_TEMP']) / 'fragment-results.json').read_text())
-          tests = [result for suite in results.values() for result in suite['test_results'].values()]
-          if not tests or any(test['status'] != 'Success' for test in tests):
+          tests = [test for suite in results.values() for test in suite['test_results'].items()]
+          if len(tests) != 21:
+              raise SystemExit(f'Expected 21 fragment tests, got {len(tests)}')
+          expected_names = {
+              'test_accountCanWithdrawDuringFreezeAndPqRootRotation()',
+              'test_executorBitmapRevocation()',
+              'test_executorConstructorGuards()',
+              'test_executorDuressSilentDecoyFreeze()',
+              'test_executorFailedCallDoesNotCommit()',
+              'test_executorLayer4FragmentD()',
+              'test_executorNegativeControlsRevertWithoutCommitting()',
+              'test_executorPerCallCapRejection()',
+              'test_executorPeriodBudgetRejection()',
+              'test_executorPqRootRotationLock()',
+              'test_executorRejectsAccountAsTargetWithoutCommitting()',
+              'test_executorRejectsOtherClassSignature()',
+              'test_executorReplayRejected()',
+              'test_executorValidClassSpend()',
+              'test_fragmentExecutionHardfork()',
+              'test_gasMeasurements()',
+              'test_negativeControlsRejectedByUnmodifiedVerifier()',
+              'test_positiveVectorsVerifyOnUnmodifiedVerifier()',
+              'test_vectorFileMetadata()',
+              'test_verifierIsUnmodified()',
+              'test_withdrawRevertsWhenRecipientRejectsEth()',
+          }
+          names = {name for name, _ in tests}
+          if names != expected_names:
+              raise SystemExit(f'Fragment test names changed: missing {sorted(expected_names - names)}, '
+                               f'unexpected {sorted(names - expected_names)}')
+          if any(test['status'] != 'Success' for _, test in tests):
               raise SystemExit('Fragment tests must all pass with zero skipped')
           print(f"{len(tests)} fragment tests passed, 0 skipped")
           PY
