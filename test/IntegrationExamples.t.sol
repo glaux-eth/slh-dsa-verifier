@@ -262,6 +262,7 @@ contract Erc7579ExampleTest is IntegrationFixture {
 contract PrecompileExampleTest is IntegrationFixture {
     uint256 private constant NATIVE_GAS_LIMIT = 25_000_000;
     address private constant NATIVE_TARGET = address(0x8538);
+    address private constant MODEXP_PRECOMPILE = address(0x05);
 
     function test_nativeAndSolidityAgreeOnRawTransport() public {
         Vector memory vector = _case162();
@@ -300,6 +301,26 @@ contract PrecompileExampleTest is IntegrationFixture {
         assertTrue(_verifyWith(adapter, vector), "invalid verdict word");
     }
 
+    function test_nativeGasExhaustionStillAllowsSolidityFallback() public {
+        // MODEXP is codeless and consumes all forwarded gas on this payload's oversized length fields.
+        PrecompileFallbackExample adapter = new PrecompileFallbackExample(verifier, MODEXP_PRECOMPILE, NATIVE_GAS_LIMIT);
+        Vector memory vector = _case162();
+        bytes memory payload = bytes.concat(vector.pk, vector.signature, vector.message);
+
+        vm.expectCall(MODEXP_PRECOMPILE, payload, 1);
+        vm.expectCall(address(verifier), bytes(""), 1);
+        assertTrue(adapter.verifyPure{gas: 2_500_000}(vector.pk, vector.context, vector.message, vector.signature));
+    }
+
+    function test_skipsNativeCallBelowFallbackReserve() public {
+        PrecompileFallbackExample adapter = new PrecompileFallbackExample(verifier, MODEXP_PRECOMPILE, NATIVE_GAS_LIMIT);
+        Vector memory vector = _case162();
+
+        vm.expectCall(MODEXP_PRECOMPILE, bytes(""), 0);
+        vm.expectCall(address(verifier), bytes(""), 1);
+        assertTrue(adapter.verifyPure{gas: 1_500_000}(vector.pk, vector.context, vector.message, vector.signature));
+    }
+
     function test_rejectsCodeBearingTargetAtConstruction() public {
         vm.expectRevert(PrecompileFallbackExample.NonPrecompileTarget.selector);
         new PrecompileFallbackExample(verifier, address(verifier), NATIVE_GAS_LIMIT);
@@ -308,6 +329,7 @@ contract PrecompileExampleTest is IntegrationFixture {
     function test_skipsTargetThatGainsCodeAfterConstruction() public {
         PrecompileFallbackExample adapter = new PrecompileFallbackExample(verifier, NATIVE_TARGET, NATIVE_GAS_LIMIT);
         vm.etch(NATIVE_TARGET, hex"00");
+        vm.expectCall(address(verifier), bytes(""), 2);
         _assertSkipsCodeBearingTarget(adapter);
     }
 
