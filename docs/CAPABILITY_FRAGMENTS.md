@@ -10,7 +10,7 @@ To land in its assigned fragment, the signer searches keyed `R = PRF_msg` candid
 
 A fragment is one XMSS subtree at a fixed SLH-DSA hypertree layer `j`. Its ID is the high `54 − 9j` bits of the `idx_tree` output from `H_msg`. The executor pins one class public key and one layer. The issuer certifies each fragment's subtree root off chain using the parent WOTS+ leaf. The fragment signing key holder assembles `R`, the FORS signature, and the lower XMSS signatures with the certified upper authentication chain. The executor applies its configured policy to the verified class member and uses the fragment ID to check the nonce, revocation status, and duress commitment. [Reference signer](../scripts/fragments/slh_fragments.py#L601) · [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L120)
 
-Zero on-chain enrollment means deploying one policy configuration per class and accepting valid fragment signatures without registering each fragment or making an enrollment transaction. Issuance still happens off chain, and the executor tracks per-fragment nonces and revocation bits. Every fragment in the class shares the same native ETH per-call cap and period budget. [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L85-L89)
+Zero on-chain enrollment means deploying one policy configuration per class and accepting valid fragment signatures without registering each fragment or making an enrollment transaction. Issuance still happens off chain, and the executor tracks per-fragment nonces and revocation bits. Every fragment in the class shares the same native ETH per-call cap and period budget. [Policy executor](../examples/fragments/SlhFragmentPolicyExecutor.sol#L72-L74)
 
 ### Signed request and verifier ABI
 

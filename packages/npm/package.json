@@ -8,11 +8,13 @@
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
-      "import": "./src/index.mjs"
+      "import": "./src/index.mjs",
+      "default": "./src/index.mjs"
     },
     "./calldata": {
       "types": "./src/calldata.d.ts",
-      "import": "./src/calldata.mjs"
+      "import": "./src/calldata.mjs",
+      "default": "./src/calldata.mjs"
     }
   },
   "files": [
@@ -40,7 +42,8 @@
     "directory": "packages/npm"
   },
   "bugs": {
-    "url": "https://github.com/glaux-eth/slh-dsa-verifier/issues"
+    "url": "https://github.com/glaux-eth/slh-dsa-verifier/issues",
+    "email": "glaux-eth@protonmail.com"
   },
   "homepage": "https://github.com/glaux-eth/slh-dsa-verifier/tree/main/packages/npm#readme",
   "publishConfig": {
