@@ -1,18 +1,18 @@
 # SLH-DSA verifier for the EVM
 
-Add standardized post-quantum signature checks to an Ethereum wallet or smart account using the existing SHA-256 precompile. The verifier implements FIPS 205 Pure `SLH-DSA-SHA2-128s` in 2,058 bytes and used about 832,000 execution gas at the accepted-signature median. [FIPS 205 standard](https://doi.org/10.6028/NIST.FIPS.205)
+A Solidity verifier for FIPS 205 Pure `SLH-DSA-SHA2-128s`, a standardized stateless hash-based post-quantum signature scheme. It runs on the EVM's existing SHA-256 precompile, fits in 2,058 bytes of runtime bytecode and uses about 832,000 execution gas at the accepted-signature median. [FIPS 205 standard](https://doi.org/10.6028/NIST.FIPS.205)
 
 **2,058 B runtime · 0 storage slots · Identical bytecode on Prague and Osaka.** [Audit scope](AUDIT_SCOPE.md) · [Parity lock](parity.lock.json)
 
-**Unaudited. Testnets and local tests only.** [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
+[Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Ethereum Research discussion](https://ethresear.ch/t/26347)
 
 ## Choose your path
 
 | You want to | Start here |
 | --- | --- |
 | Verify a signature from a Solidity contract | [Quickstart](#quickstart) |
-| Add an SLH-DSA signer to an ERC-7913 account | [ERC-7913 adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) |
-| Check signatures from a wallet or backend | [`@glaux-eth/slh-dsa-verifier@0.2.0` on npm](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier/v/0.2.0) · [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) |
+| Use the ERC-7913 verifier interface | [ERC-7913 adapter guide](docs/INTEGRATION_GUIDE.md#2-erc-7913-adapter) |
+| Check signatures from JavaScript or TypeScript | [`@glaux-eth/slh-dsa-verifier@0.2.0` on npm](https://www.npmjs.com/package/@glaux-eth/slh-dsa-verifier/v/0.2.0) · [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) |
 | Experiment with delegated keys and spending limits | [Capability Fragments guide](docs/CAPABILITY_FRAGMENTS.md) |
 | Look up the ABI, gas costs or signing inputs | [ABI and gas reference](docs/INTEGRATION_GUIDE.md#abi-and-signing-inputs) |
 | Help fund an independent audit | [Audit co-funding brief](docs/AUDIT_COFUNDING.md) |
@@ -68,11 +68,11 @@ Example consumer = new Example(localVerifier);
 npm i @glaux-eth/slh-dsa-verifier@0.2.0
 ```
 
-The zero-dependency ESM package exports the verifier ABI, locked bytecode, code hashes, TypeScript declarations, calldata and return helpers, plus ABI, calldata, and return helpers and a 52-byte signer encoder for the optional ERC-7913 adapter. Helpers are also available from `@glaux-eth/slh-dsa-verifier/calldata`. The guide shows how to check the chain and deployed bytecode before an `eth_call`. [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) · [Package README](packages/npm/README.md)
+The zero-dependency ESM package exports the verifier ABI, locked bytecode, code hashes, TypeScript declarations, and calldata and return helpers. For the optional ERC-7913 adapter, it adds the ABI, calldata and return helpers, and a 52-byte signer encoder. Helpers are also available from `@glaux-eth/slh-dsa-verifier/calldata`. The guide shows how to check the chain and deployed bytecode before an `eth_call`. [TypeScript guide](docs/INTEGRATION_GUIDE.md#3-javascript-and-typescript) · [Package README](packages/npm/README.md)
 
 ### ERC-7913 adapter
 
-[`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional, separately deployed wrapper around the pinned verifier and works with the remapping above. It is unaudited and outside the [focused audit scope](AUDIT_SCOPE.md).
+[`src/Erc7913SlhVerifier.sol`](src/Erc7913SlhVerifier.sol) is an optional, separately deployed wrapper around the pinned verifier and works with the remapping above.
 
 ```solidity
 import {Erc7913SlhVerifier} from "slh-dsa-verifier/Erc7913SlhVerifier.sol";
@@ -82,7 +82,7 @@ For OpenZeppelin `SignerERC7913`, `MultiSignerERC7913` or an ERC-7913-aware vali
 
 ### Other examples
 
-These unaudited [examples](examples/README.md) call the frozen verifier. See the [changelog](CHANGELOG.md) and [examples guide](examples/README.md) for historical signing formats.
+These [examples](examples/README.md) call the frozen verifier. See the [changelog](CHANGELOG.md) and [examples guide](examples/README.md) for historical signing formats.
 
 - [Safe contract signer](examples/SafeSlhSignerExample.sol) supports ERC-1271 and the legacy Safe bytes overload.
 - [EIP-7702 rescue delegate](examples/Eip7702SlhDelegateExample.sol) allows a one-time native ETH sweep.
@@ -110,7 +110,7 @@ The raw-signature Solidity path exceeds both ERC-7562 canonical mempool limits f
 | Context | 0 to 255 bytes |
 | Runtime bytecode | 2,058 bytes |
 | Build parity | Prague and Osaka profiles produce byte-identical initcode and runtime. Both compile for Prague. |
-| [NIST ACVP Pure samples](test/GlauxSlhVerifier.t.sol) | 14/14 expected verdicts (2 accepted, 12 rejected). These samples carry no FIPS certification. |
+| [NIST ACVP Pure samples](test/GlauxSlhVerifier.t.sol) | 14/14 expected verdicts (2 accepted, 12 rejected) |
 | Differential vectors | The Solidity verifier and a Python oracle agree on all 180 entries, including NIST ACVP samples and negative cases. [Benchmark report][benchmark] |
 | Verifier-frame gas | 758,525–880,420 for accepted signatures (median 831,665). The maximum observed across full verifications was 1,148,620 gas on both Prague and Osaka. [Benchmark report][benchmark] |
 | Storage | 0 slots |
@@ -118,7 +118,7 @@ The raw-signature Solidity path exceeds both ERC-7562 canonical mempool limits f
 
 ## SLH-DSA Capability Fragments
 
-Capability Fragments let many delegated keys sign under one class public key, with no on-chain registration per key. The [experimental policy executor](examples/fragments/SlhFragmentPolicyExecutor.sol) uses the unmodified verifier. Each fragment has its own nonce and revocation bit, while the class shares a native ETH per-call cap and period budget.
+Capability Fragments let many delegated keys sign under one class public key, with no on-chain registration per key. The [example policy executor](examples/fragments/SlhFragmentPolicyExecutor.sol) uses the unmodified verifier. Each fragment has its own nonce and revocation bit, while the class shares a native ETH per-call cap and period budget.
 
 | [Fragment tests](test/fragments/SlhCapabilityFragments.t.sol) | Prague (warm) | Osaka (isolated, cold) |
 | --- | ---: | ---: |
@@ -128,17 +128,21 @@ Capability Fragments let many delegated keys sign under one class public key, wi
 
 Both gas measurements use vector A (`j=5`) and exclude transaction intrinsic gas and calldata fees. The first spend already includes extraction.
 
-**Research and testnet only.** Fixed (tumbling) windows allow spending up to twice the period budget across a boundary. The duress freeze provides no coercion resistance. [Use cases and trade-offs](docs/CAPABILITY_FRAGMENTS.md#use-cases--honest-trade-offs) · [Reproduction commands](docs/CAPABILITY_FRAGMENTS.md#exact-reproduction-commands)
+Budget windows are fixed (tumbling), so spending across a boundary can reach twice the period budget. The duress freeze provides no coercion resistance. [Use cases and trade-offs](docs/CAPABILITY_FRAGMENTS.md#use-cases--honest-trade-offs) · [Reproduction commands](docs/CAPABILITY_FRAGMENTS.md#exact-reproduction-commands)
 
-## Audit Scope
+## Status and security
+
+No part of this repository has had an independent audit or FIPS validation, so use it on testnets and local chains.
 
 The [focused audit scope](AUDIT_SCOPE.md) covers only the frozen standalone [`src/GlauxSlhVerifier.sol`](src/GlauxSlhVerifier.sol) (2,058 B runtime, 120 SLOC) and [`src/ISlhDsaVerifier.sol`](src/ISlhDsaVerifier.sol) (7 SLOC). The optional ERC-7913 adapter, its codehash helper, the npm package, examples and fragment experiments are outside scope.
 
 The project seeks co-funding for one independent audit and one remediation retest. [Audit co-funding brief](docs/AUDIT_COFUNDING.md) · [Audit request](AUDIT_REQUEST.md)
 
+Report vulnerabilities through [GitHub Security Advisories](https://github.com/glaux-eth/slh-dsa-verifier/security/advisories/new) or email `glaux-eth@protonmail.com`. See [SECURITY.md](SECURITY.md).
+
 ## Testnet deployments
 
-The deterministic candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9`. These deployments are for testing only (`canonical: false`). Check the chain ID and runtime code hash before use. [Check commands](docs/INTEGRATION_GUIDE.md#check-the-deployment)
+The deterministic candidate address is `0x8E54Ce06A80620061bf0c54251F5F888b800CAf9`. The deployment records mark each one `canonical: false`. Check the chain ID and runtime code hash before use. [Check commands](docs/INTEGRATION_GUIDE.md#check-the-deployment)
 
 | Network | Chain ID | Deployment record |
 | --- | ---: | --- |
@@ -172,8 +176,6 @@ node packages/npm/scripts/check-package.mjs
 node --test packages/npm/test/calldata.test.mjs
 ```
 
-Report vulnerabilities through [GitHub Security Advisories](https://github.com/glaux-eth/slh-dsa-verifier/security/advisories/new) or email `glaux-eth@protonmail.com`. See [SECURITY.md](SECURITY.md).
-
 ## Related projects
 
 - [`glaux`](https://github.com/glaux-eth/glaux) is the reference smart account and the source of the standalone verifier. [Source and commit pin](parity.lock.json)
@@ -184,7 +186,7 @@ Report vulnerabilities through [GitHub Security Advisories](https://github.com/g
 
 ## Attribution
 
-Written by Samuele Martinalli ([@bernalli](https://github.com/bernalli)).
+Written by [Samuele Martinalli (@bernalli)](https://github.com/bernalli).
 
 AI tools assisted with implementation and review.
 
